@@ -153,9 +153,11 @@ aiku-stream/
 
 ## Brand Assets
 
-| Icon | Wordmark |
+| Icon | Banner |
 | :---: | :---: |
-| <img src="./assets/logo.svg" alt="Aiku Stream Icon" width="72"> | <img src="./assets/logo-wordmark.svg" alt="Aiku Stream Wordmark" width="280"> |
+| <img src="./assets/aiku-logo-icon.jpg" alt="Aiku Stream Icon" width="120"> | <img src="./assets/aiku-logo-banner.jpg" alt="Aiku Stream Banner" width="320"> |
+
+Vector files: [`assets/logo.svg`](./assets/logo.svg) · [`assets/logo-wordmark.svg`](./assets/logo-wordmark.svg)
 
 ## Compatibility & Security Notes
 

@@ -1,24 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 12" width="1200" height="12" role="presentation">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 8" width="800" height="8" role="presentation">
   <defs>
-    <style>
-      .scan {
-        animation: glide 4.5s ease-in-out infinite;
-      }
-      @keyframes glide {
-        0% { transform: translateX(-140px); }
-        50% { transform: translateX(1060px); }
-        100% { transform: translateX(-140px); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .scan { animation: none !important; transform: translateX(520px); }
-      }
-    </style>
-    <clipPath id="railClip">
-      <rect x="0" y="5" width="1200" height="2" rx="1"/>
+    <clipPath id="rail">
+      <rect x="0" y="2" width="800" height="4" rx="2"/>
     </clipPath>
   </defs>
-  <rect x="0" y="5" width="1200" height="2" rx="1" fill="#1f1f24"/>
-  <g clip-path="url(#railClip)">
-    <rect class="scan" x="0" y="5" width="160" height="2" rx="1" fill="#e51919"/>
+  <rect x="0" y="2" width="800" height="4" rx="2" fill="#2a2a33"/>
+  <g clip-path="url(#rail)">
+    <rect x="280" y="2" width="160" height="4" rx="2" fill="#ef4444">
+      <animate attributeName="x" values="-160;800;-160" dur="4.5s" repeatCount="indefinite"/>
+    </rect>
   </g>
 </svg>
