@@ -379,6 +379,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   const fmt = s => { if (!Number.isFinite(s) || s < 0) return '0:00'; s=Math.floor(s); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
   const CDN_BASES = ['https://cdn.jsdelivr.net/npm', 'https://unpkg.com'];
   const AUDIO_EXT_RE = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|weba|wma|ape|alac|ac3|eac3|dts)(?:$|[?#])/i;
+  const VIDEO_EXT_RE = /\.(mp4|mkv|webm|mov|m4v|avi|flv|wmv|ts|m2ts|mts|mpg|mpeg|3gp|ogv)(?:$|[?#])/i;
   const TEXT_SUB_CODECS = new Set(['subrip','srt','ass','ssa','webvtt','mov_text','text','jacosub','microdvd','mpl2','pjs','realtext','sami','stl','subviewer','subviewer1','vplayer']);
   const BITMAP_SUB_CODECS = new Set(['hdmv_pgs_subtitle','dvd_subtitle','dvb_subtitle','xsub','dvb_teletext']);
   const UNSUPPORTED_VIDEO_AUDIO_CODECS = new Set(['ac3','eac3','dts','dca','truehd','mlp','wmav1','wmav2','wmapro','alac','ape','pcm_bluray','pcm_dvd']);
@@ -500,6 +501,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   }
   function extFromName(name, fallback='mkv'){ const m=String(name||'').split('?')[0].split('#')[0].match(/\.([a-z0-9]+)$/i); return m?m[1].toLowerCase():fallback; }
   function isAudioHint(u, name=''){ return AUDIO_EXT_RE.test(u||'') || AUDIO_EXT_RE.test(name||''); }
+  function isVideoHint(u, name=''){ return VIDEO_EXT_RE.test(u||'') || VIDEO_EXT_RE.test(name||''); }
   function setIcons(){ $('pp').innerHTML=v.paused?ICO.play:ICO.pause; $('mute').innerHTML=(playerMuted||playerVolume===0)?ICO.mute:ICO.vol; }
   function setLoading(on){ P.classList.toggle('loading',on); }
   function proxyUrl(u){ return '/api/proxy?url='+encodeURIComponent(u); }
@@ -521,7 +523,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       $('metaSizePill').classList.toggle('hidden', !sizeStr);
       $('metaSizePillText').textContent=sizeStr;
     }
-    const isAudio = mediaProbeKind==='audio' || P.classList.contains('audio-only') || (!mediaProbeKind && isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName));
+    const isAudio = mediaProbeKind==='audio'
+      || (mediaProbeKind!=='video' && !isVideoHint(rawMediaSource || source, currentLocalFileName || rawMediaName) && !isHls && (P.classList.contains('audio-only') || isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName)));
     if($('metaKindPillText')){
       $('metaKindPillText').textContent = isHls
         ? 'HLS Stream'
@@ -573,6 +576,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(total>0) mediaTotalBytes=total;
       const ct=(res.headers.get('content-type')||'').toLowerCase();
       if(ct.startsWith('audio/')) mediaProbeKind='audio';
+      else if(ct.startsWith('video/') && !mediaProbeKind) mediaProbeKind='video';
       if((/\.mkv(?:$|[?#])/i.test(rawMediaName) || ct==='video/x-matroska') && !ffProbeCache.data && !audioSyncHold && !rangeAudioSession){
         setAudioSyncGate('Checking audio…');
       }
@@ -637,10 +641,40 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const map={'video/mp4':'mp4','video/x-matroska':'mkv','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi','video/x-flv':'flv','video/x-ms-wmv':'wmv','video/mp2t':'ts','video/3gpp':'3gp','audio/mpeg':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/wav':'wav','audio/x-ms-wma':'wma','audio/ac3':'ac3'};
     return map[m]||'';
   }
+  let codecWarnTimer=null;
+  function checkUndecodableVideo(){
+    clearTimeout(codecWarnTimer);
+    const isHls=/\.m3u8(?:$|[?#])/i.test(source);
+    if(v.videoWidth>0){
+      if($('fail').dataset.codecWarn==='1'){
+        $('fail').classList.add('hidden');
+        delete $('fail').dataset.codecWarn;
+      }
+      return;
+    }
+    if(converting || isHls || P.classList.contains('audio-only') || v.readyState<2) return;
+    const looksVideo=mediaProbeKind==='video' || isVideoHint(rawMediaSource||source, currentLocalFileName||rawMediaName);
+    if(!looksVideo) return;
+    codecWarnTimer=setTimeout(()=>{
+      if(converting || v.videoWidth>0 || P.classList.contains('audio-only')) return;
+      const vs=ffProbeCache.data?.videoStreams?.[0];
+      const is10bit=vs && /10/i.test(vs.pix_fmt||'');
+      const codecDesc=vs?.codec_name ? `${is10bit?'10-bit ':''}${vs.codec_name.toUpperCase()}` : (is10bit?'10-bit':'this');
+      const f=$('fail');
+      f.dataset.codecWarn='1';
+      f.classList.remove('hidden');
+      const msg=vs?.codec_name
+        ? `This video uses ${codecDesc}, which your browser cannot decode (audio only). Open it in VLC or MX Player below, or download the file.`
+        : 'Your browser cannot decode the video track in this file (audio only). Open it in VLC or MX Player below, or download the file.';
+      f.innerHTML='<b>Video not supported in this browser</b><div>'+escapeHtml(msg)+'</div>';
+    }, 700);
+  }
   function updateAudioStage(){
     const hasMeta = v.readyState >= 1;
     const isHls = /\.m3u8(?:$|[?#])/i.test(source);
-    const isAudio = (hasMeta && v.videoWidth === 0 && !isHls) || (!hasMeta && isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName));
+    const looksVideo = mediaProbeKind === 'video' || isVideoHint(rawMediaSource || source, currentLocalFileName || rawMediaName);
+    const isAudio = mediaProbeKind === 'audio'
+      || (!looksVideo && !isHls && ((hasMeta && v.videoWidth === 0) || (!hasMeta && isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName))));
     P.classList.toggle('audio-only', Boolean(isAudio));
     $('audioStageTitle').textContent = $('title').textContent || 'Audio track';
     $('audioStageSub').textContent = activeAudio.kind === 'ext' && extAudioSources[activeAudio.index]
@@ -1240,8 +1274,9 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     mediaMetaSettled=true;
     if(!result.videoStreams.length && result.audioStreams.length) mediaProbeKind='audio';
     else if(result.videoStreams.length) mediaProbeKind='video';
-    updateMediaMetaUI();
     ffProbeCache={key:currentKey, data:result};
+    updateAudioStage();
+    checkUndecodableVideo();
     return result;
   }
 
@@ -2725,6 +2760,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     if(convertedObjectUrl){ try{ URL.revokeObjectURL(convertedObjectUrl); }catch{} convertedObjectUrl=''; }
     isConvertedPlayback=false;
     P.classList.remove('ext-subs','audio-only');
+    clearTimeout(codecWarnTimer);
+    delete $('fail').dataset.codecWarn;
     $('subtitleBadge').textContent='';
     if($('subScanStatus')) $('subScanStatus').textContent='';
     if($('audioScanStatus')) $('audioScanStatus').textContent='';
@@ -3039,7 +3076,9 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   });
   v.addEventListener('ended',()=>{try{localStorage.removeItem(key);}catch{}P.classList.remove('playing');setIcons();syncExternalAudio(false);});
   v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;savedResumeApplied=true;toast('Resumed at '+fmt(t));}}catch{} updateAudioStage(); refreshSubtitleTracks();refreshAudioTracks();paint();});
-  v.addEventListener('canplay',()=>{if(!audioSyncHold)setLoading(false);$('fail').classList.add('hidden');updateAudioStage();});
+  v.addEventListener('resize',()=>{updateAudioStage();checkUndecodableVideo();});
+  v.addEventListener('loadeddata',()=>{updateAudioStage();checkUndecodableVideo();});
+  v.addEventListener('canplay',()=>{if(!audioSyncHold)setLoading(false);if($('fail').dataset.codecWarn!=='1')$('fail').classList.add('hidden');updateAudioStage();checkUndecodableVideo();});
   setInterval(()=>{if(source&&!v.paused&&v.currentTime>5){try{localStorage.setItem(key,String(Math.floor(v.currentTime)));}catch{}}},3000);
 
   function paint(){const d=v.duration||0,t=v.currentTime||0,p=d?Math.max(0,Math.min(100,t/d*100)):0;$('fill').style.width=p+'%';$('knob').style.left=p+'%';$('time').textContent=fmt(t)+' / '+fmt(d);let e=0;try{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t)e=Math.max(e,v.buffered.end(i));}catch{}$('buf').style.width=d?Math.min(100,e/d*100)+'%':'0%';}
