@@ -379,7 +379,29 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   let audioTracks=[], extAudioSources=[], audioObjectUrls=[], activeAudio={kind:'default',index:-1}, embeddedAudioStreams=[], extractedAudioCache=new Map(), playerVolume=1, playerMuted=false;
   let ffmpeg=null, ffmpegLoading=null, ffmpegQueue=Promise.resolve(), ffInputCache={key:'',path:'',mounted:false}, ffProbeCache={key:'',data:null}, converting=false, currentLocalFileName='', isConvertedPlayback=false;
   let remoteProbeInfo={key:'',totalSize:0,acceptRanges:false,needsProxy:false,ext:'',headBuf:null}, mkvIndexCache={key:'',index:null};
-  let rangeAudioSession=null, rangeSubSession=null, extAudioChunkOffset=null;
+  let rangeAudioSession=null, rangeSubSession=null, extAudioChunkOffset=null, extAudioUnlocked=false;
+  const SILENT_WAV_URI='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  function unlockExtAudio(){
+    if(extAudioUnlocked || extAudio.src || rangeAudioSession || activeAudio.kind==='ext') return;
+    extAudioUnlocked=true;
+    const prevMuted=extAudio.muted;
+    extAudio.muted=true;
+    extAudio.src=SILENT_WAV_URI;
+    extAudio.play().then(()=>{
+      if(!rangeAudioSession && activeAudio.kind!=='ext'){
+        extAudio.pause();
+        extAudio.removeAttribute('src');
+        extAudio.load();
+      }
+      extAudio.muted=prevMuted;
+    }).catch(()=>{
+      extAudioUnlocked=false;
+      if(!rangeAudioSession && activeAudio.kind!=='ext'){
+        extAudio.removeAttribute('src');
+      }
+      extAudio.muted=prevMuted;
+    });
+  }
   let mediaTotalBytes=0, mediaMetaSettled=false, mediaProbeKind='', metaFetchAbort=null;
 
   function currentMediaKey(){
@@ -583,41 +605,59 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   }
 
   function syncExternalAudio(forceSeek=false){
-    if(activeAudio.kind!=='ext' || !extAudio.src) return;
-    extAudio.playbackRate=v.playbackRate||1;
+    if(activeAudio.kind!=='ext' || !extAudio.src || extAudio.src===SILENT_WAV_URI) return;
+    const baseRate=v.playbackRate||1;
     if(extAudioChunkOffset!==null){
       const relTime=(v.currentTime||0)-extAudioChunkOffset;
-      if(relTime<0 || (Number.isFinite(extAudio.duration) && relTime>extAudio.duration+0.2)){
+      if(relTime<0 || (Number.isFinite(extAudio.duration) && relTime>extAudio.duration+0.3)){
         if(!extAudio.paused) extAudio.pause();
+        extAudio.playbackRate=baseRate;
         return;
       }
-      if(extAudio.readyState>=1){
-        const diff=Math.abs((extAudio.currentTime||0)-relTime);
-        if(forceSeek || diff>0.25) try{ extAudio.currentTime=Math.max(0,relTime); }catch{}
+      if(extAudio.readyState>=1 && !extAudio.seeking){
+        const diff=relTime-(extAudio.currentTime||0);
+        const absDiff=Math.abs(diff);
+        if(forceSeek || absDiff>0.65){
+          extAudio.playbackRate=baseRate;
+          try{ extAudio.currentTime=Math.max(0,relTime); }catch{}
+        } else if(!v.paused && absDiff>0.12){
+          extAudio.playbackRate=baseRate*(diff>0?1.04:0.96);
+        } else if(absDiff<0.08){
+          extAudio.playbackRate=baseRate;
+        }
       }
     } else if(extAudio.readyState>=1 && Number.isFinite(v.currentTime)){
-      if(rangeAudioSession && !isTimeInBuffered(extAudio, v.currentTime, 0.35)){
+      if(rangeAudioSession && !isTimeInBuffered(extAudio, v.currentTime, 0.5)){
         if(!extAudio.paused) extAudio.pause();
+        extAudio.playbackRate=baseRate;
         return;
       }
-      const diff=Math.abs((extAudio.currentTime||0)-v.currentTime);
-      if(forceSeek || diff>0.25){
-        let targetT=v.currentTime;
-        if(rangeAudioSession){
-          try{
-            for(let i=0;i<extAudio.buffered.length;i++){
-              const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
-              if(targetT>=bs-0.35 && targetT<=be-0.05){ targetT=Math.max(bs, targetT); break; }
-            }
-          }catch{}
+      if(!extAudio.seeking){
+        const diff=v.currentTime-(extAudio.currentTime||0);
+        const absDiff=Math.abs(diff);
+        if(forceSeek || absDiff>0.65){
+          extAudio.playbackRate=baseRate;
+          let targetT=v.currentTime;
+          if(rangeAudioSession){
+            try{
+              for(let i=0;i<extAudio.buffered.length;i++){
+                const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
+                if(targetT>=bs-0.5 && targetT<=be-0.02){ targetT=Math.max(bs, targetT); break; }
+              }
+            }catch{}
+          }
+          const maxT=Number.isFinite(extAudio.duration)?Math.max(0,extAudio.duration-0.05):targetT;
+          try{ extAudio.currentTime=Math.max(0,Math.min(targetT,maxT)); }catch{}
+        } else if(!v.paused && absDiff>0.12){
+          extAudio.playbackRate=baseRate*(diff>0?1.04:0.96);
+        } else if(absDiff<0.08){
+          extAudio.playbackRate=baseRate;
         }
-        const maxT=Number.isFinite(extAudio.duration)?Math.max(0,extAudio.duration-0.05):targetT;
-        try{ extAudio.currentTime=Math.max(0,Math.min(targetT,maxT)); }catch{}
       }
     }
     if(!v.paused && !v.ended){
-      if(extAudio.paused && (!rangeAudioSession || isTimeInBuffered(extAudio, v.currentTime, 0.35))){
-        extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(err=>{
+      if(extAudio.paused && (!rangeAudioSession || isTimeInBuffered(extAudio, v.currentTime, 0.5))){
+        extAudio.play().then(()=>{ pendingAudioUnlock=false; extAudioUnlocked=true; }).catch(err=>{
           if(err?.name==='NotAllowedError' && !pendingAudioUnlock){
             pendingAudioUnlock=true;
             toast('Tap video to enable audio');
@@ -1076,7 +1116,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         onStatus?.('Inspecting media tracks…');
         out=await runFfprobeOnPath(engine, path);
       } else {
-        const probeBuf=mkvIndex?.headerBytes?.length ? mkvIndex.headerBytes : head.buf;
+        const probeBuf=head.buf;
         const probePath='probe-head.'+ext;
         await engine.writeFile(probePath, probeBuf);
         onStatus?.('Inspecting media tracks…');
@@ -1265,6 +1305,30 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
   }
 
+  function splitMp4ForMse(u8, includeInit){
+    const dv=new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const parts=[];
+    let p=0, total=0;
+    while(p+8<=u8.length){
+      let sz=dv.getUint32(p, false);
+      const type=String.fromCharCode(u8[p+4], u8[p+5], u8[p+6], u8[p+7]);
+      if(sz===1 && p+16<=u8.length) sz=Number(dv.getBigUint64(p+8, false));
+      else if(sz===0) sz=u8.length-p;
+      if(sz<8 || p+sz>u8.length) break;
+      const keep=(includeInit && (type==='ftyp' || type==='moov')) || type==='moof' || type==='mdat' || type==='styp' || type==='sidx';
+      if(keep){
+        parts.push(u8.subarray(p, p+sz));
+        total+=sz;
+      }
+      p+=sz;
+    }
+    if(!total) return u8;
+    const out=new Uint8Array(total);
+    let off=0;
+    for(const part of parts){ out.set(part, off); off+=part.length; }
+    return out;
+  }
+
   async function startMkvRangeAudio(stream, mkvIndex, prefetchedFirstChunk=null){
     stopRangeAudioSession();
     const MSE=window.MediaSource || window.ManagedMediaSource;
@@ -1296,6 +1360,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       prefetched:null,
       onCanPlay:null,
       loadedRanges:[],
+      initSent:false,
       pump:null
     };
     rangeAudioSession=session;
@@ -1420,8 +1485,9 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             }
           } else {
             clearPrefetch();
-            const targetSec=needImmediate ? (session.canMse ? 3.5 : 14) : 10;
-            const maxBytes=needImmediate ? (session.canMse ? 2.5*1024*1024 : 8*1024*1024) : 8*1024*1024;
+            const behindInCue=Math.max(0, curT-(cues[startIdx]?.time||0));
+            const targetSec=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 6 : 3.5) : 14) : 10;
+            const maxBytes=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 4*1024*1024 : 2.5*1024*1024) : 8*1024*1024) : 8*1024*1024;
             const win=pickMkvWindow(cues, 0, targetSec, maxBytes, startIdx);
             endIdx=Math.max(startIdx+1, win.b);
             startOff=cues[startIdx].clusterOffset;
@@ -1451,7 +1517,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
               const outName=session.canMse?'range-aud.mp4':'range-aud-blob.m4a';
               const codecArgs=isCopyAac ? ['-c:a','copy'] : ['-c:a','aac','-b:a','128k','-ac','2'];
               const muxFlags=session.canMse ? 'frag_keyframe+empty_moov+default_base_moof' : '+faststart';
-              const args=['-probesize','131072','-analyzeduration','200000','-i','range-slice.mkv','-vn','-sn','-dn','-map','0:'+stream.index,...codecArgs,'-f','mp4','-movflags',muxFlags,outName];
+              const args=['-probesize','1048576','-analyzeduration','1000000','-i','range-slice.mkv','-vn','-sn','-dn','-map','0:'+stream.index,...codecArgs,'-f','mp4','-movflags',muxFlags,outName];
               const rc=await engine.exec(args);
               if(rc!==0) throw new Error('Audio slice transcode failed');
               const audBytes=await engine.readFile(outName);
@@ -1480,16 +1546,22 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
                 }
               }catch{}
             }
+            const mseBytes=splitMp4ForMse(chunkRes.audBytes, !session.initSent);
             try{
-              await appendBufferAsync(session.sb, chunkRes.audBytes, chunkRes.inPts0);
+              await appendBufferAsync(session.sb, mseBytes, chunkRes.inPts0);
+              session.initSent=true;
             }catch(err){
               if(err?.name==='QuotaExceededError'){
                 await removeBufferAsync(session.sb, 0, Math.max(0, nowT-15));
-                await appendBufferAsync(session.sb, chunkRes.audBytes, chunkRes.inPts0);
+                await appendBufferAsync(session.sb, mseBytes, chunkRes.inPts0);
+                session.initSent=true;
+              } else if(session.initSent){
+                const fullBytes=splitMp4ForMse(chunkRes.audBytes, true);
+                await appendBufferAsync(session.sb, fullBytes, chunkRes.inPts0);
               } else throw err;
             }
             const afterT=v.currentTime||0;
-            if(needImmediate && !isTimeInBuffered(extAudio, afterT, 0.35)){
+            if(needImmediate && !isTimeInBuffered(extAudio, afterT, 0.5)){
               const jumpWin=pickMkvWindow(cues, afterT, 3.5, 2.5*1024*1024);
               if(jumpWin.a>endIdx){
                 clearPrefetch();
@@ -1499,7 +1571,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             }
             session.nextCueIdx=endIdx;
             if(statusEl) statusEl.textContent=`Audio ready (${fmt(chunkRes.inPts0)}–${fmt(endIdx<cues.length?cues[endIdx].time:mkvIndex.duration)})`;
-            syncExternalAudio(needImmediate || Math.abs((extAudio.currentTime||0)-afterT)>0.3);
+            syncExternalAudio(needImmediate);
           } else {
             const url=URL.createObjectURL(new Blob([chunkRes.audBytes.buffer],{type:'audio/mp4'}));
             audioObjectUrls.push(url);
@@ -1514,7 +1586,9 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         }
       }catch(e){
         if(e?.name!=='AbortError' && !session.aborted){
-          if(statusEl) statusEl.textContent='Audio stream error: '+(e?.message||'error');
+          const msg=e?.message||e?.type||'error';
+          if(statusEl) statusEl.textContent='Audio stream error: '+msg;
+          toast('Audio error: '+msg);
         }
       }finally{
         session.pumping=false;
@@ -1707,9 +1781,17 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   extAudio.addEventListener('loadedmetadata',()=>syncExternalAudio(true));
   extAudio.addEventListener('canplay',()=>syncExternalAudio(false));
   extAudio.addEventListener('error',async()=>{
+    if(extAudio.src===SILENT_WAV_URI) return;
     if(activeAudio.kind!=='ext') return;
     const item=extAudioSources[activeAudio.index];
-    if(!item || item.isRangeStream) return;
+    if(!item) return;
+    if(item.isRangeStream){
+      const code=extAudio.error?.code;
+      const msg=extAudio.error?.message||('Media decode error'+(code?' ('+code+')':''));
+      if($('audioScanStatus')) $('audioScanStatus').textContent='Audio playback error: '+msg;
+      toast('Audio playback error: '+msg);
+      return;
+    }
     if(item.rawUrl && !item.proxyUsed){
       item.proxyUsed=true;
       item.url=proxyUrl(item.rawUrl);
@@ -2522,10 +2604,11 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
   function hasOpenPanel(){ return ['zoomPanel','settingsPanel','subsPanel','audioPanel','chaptersPanel'].some(id=>!$(id).classList.contains('hidden')); }
   function toggle(){
+    unlockExtAudio();
     if(v.paused){
       v.play().catch(()=>toast('Playback was blocked — tap Play again'));
-      if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src){
-        extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(()=>{});
+      if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src && extAudio.src!==SILENT_WAV_URI){
+        extAudio.play().then(()=>{ pendingAudioUnlock=false; extAudioUnlocked=true; }).catch(()=>{});
       }
     } else v.pause();
   }
@@ -2754,9 +2837,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   ['pointerup','pointercancel'].forEach(e=>bar.addEventListener(e,ev=>{if(dragging){dragging=false;bar.classList.remove('drag');scrub(ev,true);}}));
 
   P.addEventListener('pointerdown',e=>{
+    unlockExtAudio();
     downWasIdle=P.classList.contains('idle') && !v.paused && !e.target.closest('.controls,.subs-panel,.audio-panel,.chapters-panel,.zoom-panel,.settings-panel,.lock-indicator');
-    if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src && !v.paused){
-      extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(()=>{});
+    if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src && extAudio.src!==SILENT_WAV_URI && !v.paused){
+      extAudio.play().then(()=>{ pendingAudioUnlock=false; extAudioUnlocked=true; }).catch(()=>{});
     }
     if(e.target.closest('.controls,.subs-panel,.audio-panel,.chapters-panel,.zoom-panel,.settings-panel')){ wake(); }
   });
