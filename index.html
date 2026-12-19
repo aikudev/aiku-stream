@@ -652,22 +652,28 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       }
       return;
     }
-    if(converting || isHls || P.classList.contains('audio-only') || v.readyState<2) return;
+    const vs=ffProbeCache.data?.videoStreams?.[0];
+    const is10bitHevc=Boolean(vs && vs.codec_name==='hevc' && /10/i.test(vs.pix_fmt||''));
+    const isLegacyUnsup=Boolean(vs && /^(mpeg2video|mpeg4|msmpeg4v[123]|wmv[123]|rv[1-4]0|vc1)$/i.test(vs.codec_name||''));
+    const knownUnsup=is10bitHevc || isLegacyUnsup;
+    if(converting || isHls || P.classList.contains('audio-only')) return;
+    if(!knownUnsup && v.readyState<2) return;
+    if(knownUnsup && v.readyState<1) return;
     const looksVideo=mediaProbeKind==='video' || isVideoHint(rawMediaSource||source, currentLocalFileName||rawMediaName);
     if(!looksVideo) return;
     codecWarnTimer=setTimeout(()=>{
       if(converting || v.videoWidth>0 || P.classList.contains('audio-only')) return;
-      const vs=ffProbeCache.data?.videoStreams?.[0];
+      if(!audioSyncHold) setLoading(false);
       const is10bit=vs && /10/i.test(vs.pix_fmt||'');
       const codecDesc=vs?.codec_name ? `${is10bit?'10-bit ':''}${vs.codec_name.toUpperCase()}` : (is10bit?'10-bit':'this');
       const f=$('fail');
       f.dataset.codecWarn='1';
       f.classList.remove('hidden');
       const msg=vs?.codec_name
-        ? `This video uses ${codecDesc}, which your browser cannot decode (audio only). Open it in VLC or MX Player below, or download the file.`
-        : 'Your browser cannot decode the video track in this file (audio only). Open it in VLC or MX Player below, or download the file.';
+        ? `This video uses ${codecDesc}, which your browser cannot decode. Open it in VLC or MX Player below, or download the file.`
+        : 'Your browser cannot decode the video track in this file. Open it in VLC or MX Player below, or download the file.';
       f.innerHTML='<b>Video not supported in this browser</b><div>'+escapeHtml(msg)+'</div>';
-    }, 700);
+    }, knownUnsup ? 1200 : 1500);
   }
   function updateAudioStage(){
     const hasMeta = v.readyState >= 1;
@@ -3046,7 +3052,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   }));
 
   $('audioSkipBtn').onclick=e=>{ e.stopPropagation(); releaseAudioSyncGate(true); toast('Playing muted while audio loads'); };
-  ['loadstart','waiting','stalled'].forEach(e=>v.addEventListener(e,()=>{setLoading(true);if(e==='waiting')syncExternalAudio(false);}));
+  ['loadstart','waiting','stalled'].forEach(e=>v.addEventListener(e,()=>{if($('fail').dataset.codecWarn==='1' && v.videoWidth===0 && !audioSyncHold){setLoading(false);return;}setLoading(true);if(e==='waiting'){syncExternalAudio(false);checkUndecodableVideo();}}));
   ['loadeddata','canplay','playing'].forEach(e=>v.addEventListener(e,()=>{if(!audioSyncHold)setLoading(false);if(e==='playing')syncExternalAudio(false);}));
   v.addEventListener('play',()=>{
     if(audioSyncHold){ wantPlayWhenAudioReady=true; v.pause(); P.classList.add('audio-syncing'); setLoading(true); return; }
@@ -3075,7 +3081,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     }
   });
   v.addEventListener('ended',()=>{try{localStorage.removeItem(key);}catch{}P.classList.remove('playing');setIcons();syncExternalAudio(false);});
-  v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;savedResumeApplied=true;toast('Resumed at '+fmt(t));}}catch{} updateAudioStage(); refreshSubtitleTracks();refreshAudioTracks();paint();});
+  v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;savedResumeApplied=true;toast('Resumed at '+fmt(t));}}catch{} updateAudioStage(); checkUndecodableVideo(); refreshSubtitleTracks();refreshAudioTracks();paint();});
   v.addEventListener('resize',()=>{updateAudioStage();checkUndecodableVideo();});
   v.addEventListener('loadeddata',()=>{updateAudioStage();checkUndecodableVideo();});
   v.addEventListener('canplay',()=>{if(!audioSyncHold)setLoading(false);if($('fail').dataset.codecWarn!=='1')$('fail').classList.add('hidden');updateAudioStage();checkUndecodableVideo();});
