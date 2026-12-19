@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Aiku Stream animated banner">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.2" fill="#232328"/>
+    </pattern>
+    <clipPath id="cardClip">
+      <rect x="0" y="0" width="1200" height="360" rx="20"/>
+    </clipPath>
+    <style>
+      .fade-up { opacity: 0; animation: fadeUp 0.7s cubic-bezier(.22,.61,.36,1) forwards; }
+      .d1 { animation-delay: 0.08s; }
+      .d2 { animation-delay: 0.2s; }
+      .d3 { animation-delay: 0.34s; }
+      @keyframes fadeUp {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .bar-progress {
+        transform-origin: 56px 0;
+        animation: scrub 7s cubic-bezier(.4,0,.2,1) infinite;
+      }
+      @keyframes scrub {
+        0% { width: 84px; }
+        55% { width: 820px; }
+        85% { width: 1088px; }
+        94% { width: 1088px; opacity: 1; }
+        100% { width: 0px; opacity: 0.3; }
+      }
+      .knob-move {
+        animation: knob 7s cubic-bezier(.4,0,.2,1) infinite;
+      }
+      @keyframes knob {
+        0% { transform: translateX(140px); }
+        55% { transform: translateX(876px); }
+        85% { transform: translateX(1144px); }
+        94% { transform: translateX(1144px); opacity: 1; }
+        100% { transform: translateX(56px); opacity: 0.3; }
+      }
+      .eq { transform-box: fill-box; transform-origin: bottom center; }
+      .eq1 { animation: eq 1.1s ease-in-out infinite; }
+      .eq2 { animation: eq 0.85s ease-in-out 0.18s infinite; }
+      .eq3 { animation: eq 1.25s ease-in-out 0.09s infinite; }
+      .eq4 { animation: eq 0.95s ease-in-out 0.28s infinite; }
+      @keyframes eq {
+        0%, 100% { transform: scaleY(0.28); }
+        50% { transform: scaleY(1); }
+      }
+      .pulse-dot { animation: pulseDot 2s ease-in-out infinite; }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fade-up { opacity: 1 !important; animation: none !important; transform: none !important; }
+        .bar-progress, .knob-move, .eq, .pulse-dot { animation: none !important; }
+        .bar-progress { width: 640px; }
+        .knob-move { transform: translateX(696px); }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Background -->
+    <rect width="1200" height="360" fill="#09090b"/>
+    <rect width="1200" height="360" fill="url(#grid)" opacity="0.65"/>
+    <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="19.5" fill="none" stroke="#232328" stroke-width="1.5"/>
+
+    <!-- Top status rail -->
+    <g transform="translate(56,42)">
+      <rect width="144" height="28" rx="14" fill="#141417" stroke="#26262c" stroke-width="1"/>
+      <circle class="pulse-dot" cx="16" cy="14" r="4" fill="#e51919"/>
+      <text x="28" y="18.5" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11.5" font-weight="600" fill="#d4d4d8" letter-spacing="0.06em">ZERO-BUILD PWA</text>
+    </g>
+
+    <!-- Equalizer indicator (top right) -->
+    <g transform="translate(1108,44)" fill="#e51919">
+      <rect class="eq eq1" x="0" y="0" width="5" height="22" rx="2.5"/>
+      <rect class="eq eq2" x="10" y="0" width="5" height="22" rx="2.5"/>
+      <rect class="eq eq3" x="20" y="0" width="5" height="22" rx="2.5"/>
+      <rect class="eq eq4" x="30" y="0" width="5" height="22" rx="2.5" fill="#f4f4f5"/>
+    </g>
+
+    <!-- Logo Mark -->
+    <g class="fade-up d1" transform="translate(56,118) scale(0.28125)">
+      <rect x="20" y="20" width="472" height="472" rx="112" fill="#141417" stroke="#2c2c33" stroke-width="12"/>
+      <path d="M220 122H292L402 390H332L256 198L180 390H110L220 122Z" fill="#f4f4f5"/>
+      <path d="M224 252L338 317L224 382Z" fill="#e51919"/>
+    </g>
+
+    <!-- Title and Subtitle -->
+    <g class="fade-up d2" transform="translate(226,184)">
+      <text font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="-2">
+        <tspan fill="#f4f4f5">AIKU</tspan><tspan fill="#e51919" dx="14">STREAM</tspan>
+      </text>
+    </g>
+    <g class="fade-up d3" transform="translate(228,224)">
+      <text font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="500" fill="#a1a1aa">
+        Browser media player  ·  FFmpeg WASM  ·  MKV range audio  ·  Subtitles
+      </text>
+    </g>
+
+    <!-- Animated player scrub bar -->
+    <g transform="translate(0,296)">
+      <rect x="56" y="0" width="1088" height="4" rx="2" fill="#222227"/>
+      <rect x="56" y="0" width="760" height="4" rx="2" fill="#32323a"/>
+      <rect class="bar-progress" x="56" y="0" width="84" height="4" rx="2" fill="#e51919"/>
+      <circle class="knob-move" cx="0" cy="2" r="6.5" fill="#f4f4f5"/>
+
+      <text x="56" y="28" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="12" fill="#71717a">DIRECT URL  /  HLS .M3U8  /  LOCAL MKV</text>
+      <text x="1144" y="28" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="12" fill="#71717a">VLC  ·  MX PLAYER  ·  NPLAYER</text>
+    </g>
+  </g>
+</svg>
