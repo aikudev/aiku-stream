@@ -1,0 +1,14 @@
+{
+  "name": "aiku-stream",
+  "private": true,
+  "type": "module",
+  "description": "Zero-build dark web media player with auto-loaded FFmpeg WASM, MKV byte-range audio streaming, subtitles, and external player handoff.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "start": "node dev-server.mjs"
+  }
+}

@@ -1,0 +1,2812 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<title>AIKU PLAYER</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#09090b;--surface:#111114;--surface-2:#18181c;--surface-3:#1f1f24;
+  --line:#232328;--line-strong:#2f2f36;--line-err:#471d1d;
+  --text:#f4f4f5;--muted:#a1a1aa;--dim:#71717a;
+  --red:#e51919;--red-hover:#f52828;--red-deep:#1f0d0d;--green:#22c55e;
+  --font:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --display:var(--font);
+  --body:var(--font);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+body{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+:focus-visible{outline:2px solid #e4e4e7;outline-offset:2px;border-radius:8px}
+.hidden{display:none!important}
+svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+
+header{height:60px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 max(20px,env(safe-area-inset-left));border-bottom:1px solid #1b1b1f;background:var(--bg)}
+.logo{display:inline-flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:16px;letter-spacing:-.02em;text-decoration:none;color:var(--text)}
+.logo span>span{color:var(--red);margin-left:3px}
+.logo-mark{width:28px;height:28px;border-radius:8px;display:block;flex:none}
+.logo-mark svg,.logo-mark img{width:100%;height:100%;display:block;stroke:none;fill:none}
+.share-btn{padding:7px 12px;border-radius:9px;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.share-btn:hover{background:var(--surface-2);border-color:var(--line-strong)}
+.share-btn svg{width:14px;height:14px}
+
+main{flex:1;width:min(960px,100%);margin:0 auto;padding:24px 20px 56px}
+h1{font-family:var(--display);font-weight:700;letter-spacing:-.025em;margin:0}
+.sub{color:var(--muted);font-size:14px;margin:6px 0 0;line-height:1.5}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px}
+.open{max-width:580px;margin:7vh auto 0}
+.open h1{font-size:clamp(24px,4.5vw,32px);line-height:1.15;margin-bottom:6px}
+form{display:flex;gap:8px;margin-top:20px}
+input{flex:1;min-width:0;border:1px solid var(--line-strong);background:#0c0c0e;color:var(--text);border-radius:10px;padding:11px 13px;font:14px var(--body);outline:0;transition:border-color .15s}
+input::placeholder{color:var(--dim)}
+input:focus{border-color:#52525b}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font:600 14px var(--body);cursor:pointer;text-decoration:none;background:var(--red);color:#fff;transition:background .15s,border-color .15s,transform .08s}
+.btn:hover{background:var(--red-hover)}.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.ghost:hover{background:var(--surface-2);color:var(--text);border-color:var(--line-strong)}
+.btn svg{width:17px;height:17px;flex:none}
+.open-divider{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--dim);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.open-divider:before,.open-divider:after{content:"";flex:1;height:1px;background:var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.chips b{font-weight:500;font-size:11.5px;color:var(--muted);background:#0d0d10;border:1px solid var(--line);padding:3px 9px;border-radius:7px}
+.note{margin:14px 0 0;color:var(--dim);font-size:12.5px;line-height:1.55}
+.local-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.local-row .btn{flex:none}
+.local-hint{font-size:12px;color:var(--dim)}
+.playlist-choices{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#0c0c0e}
+@media(max-width:560px){.local-row{align-items:stretch}.local-row .btn{width:100%}.local-hint{width:100%}}
+
+.err{color:#f87171;font-size:13px;min-height:18px;margin-top:10px}
+
+/* player */
+.player{position:relative;background:#000;border-radius:14px;overflow:hidden;border:1px solid #1e1e22;aspect-ratio:16/9;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.player:fullscreen{border-radius:0;border:0;aspect-ratio:auto}
+video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
+.center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.bigplay{width:68px;height:68px;border-radius:50%;background:rgba(12,12,14,.78);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center;transition:opacity .18s,transform .18s}
+.bigplay svg{width:28px;height:28px;fill:#fff;stroke:none;margin-left:3px}
+.player.playing .bigplay{opacity:0;transform:scale(1.12)}
+.spin{position:absolute;width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:r .75s linear infinite;opacity:0;transition:opacity .15s}
+.player.loading .spin{opacity:1}
+@keyframes r{to{transform:rotate(360deg)}}
+.ripple{position:absolute;top:50%;transform:translateY(-50%);padding:10px 14px;border-radius:99px;background:rgba(0,0,0,.72);font-weight:600;font-size:13px;opacity:0;pointer-events:none}
+.ripple.l{left:10%}.ripple.r{right:10%}.ripple.show{animation:rp .5s ease-out}
+@keyframes rp{0%{opacity:1}100%{opacity:0}}
+.controls{position:absolute;left:0;right:0;bottom:0;padding:32px 12px 8px;background:linear-gradient(transparent,rgba(0,0,0,.84));transition:opacity .22s}
+.player.idle.playing .controls{opacity:0;pointer-events:none}
+.player.idle.playing{cursor:none}
+.bar{position:relative;height:32px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.track{position:relative;width:100%;height:3px;border-radius:9px;background:rgba(255,255,255,.22);transition:height .12s}
+.bar:hover .track,.bar.drag .track{height:6px}
+.buf,.fill{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.buf{background:rgba(255,255,255,.35)}.fill{background:var(--red)}
+.knob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .12s}
+.bar:hover .knob,.bar.drag .knob{transform:scale(1)}
+.tip{position:absolute;bottom:32px;transform:translateX(-50%);background:rgba(12,12,14,.92);border:1px solid rgba(255,255,255,.1);padding:2px 7px;border-radius:6px;font-size:11.5px;font-variant-numeric:tabular-nums;opacity:0;pointer-events:none}
+.bar:hover .tip,.bar.drag .tip{opacity:1}
+.row{display:flex;align-items:center;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row>*{flex-shrink:0}
+.row .sp{flex:1;min-width:6px}
+.ib{background:none;border:0;color:#f4f4f5;width:40px;height:40px;display:grid;place-items:center;border-radius:9px;cursor:pointer;padding:0;opacity:.9;touch-action:manipulation;transition:background .12s,opacity .12s}
+.ib:hover{background:rgba(255,255,255,.12);opacity:1}
+.time{font-size:12.5px;font-variant-numeric:tabular-nums;color:#d4d4d8;padding:0 6px;white-space:nowrap}
+.vol{width:0;opacity:0;transition:width .2s,opacity .2s;accent-color:var(--red);padding:0;height:4px;margin:0;border:0;background:none}
+.vgroup:hover .vol,.vol:focus{width:80px;opacity:1;margin-right:6px}
+.speed{font:600 12.5px var(--body);width:auto;padding:0 9px}
+.fill-play{fill:currentColor;stroke:none}
+
+/* zoom / player extras */
+.video-stage{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
+.video-stage video{position:absolute;inset:0;width:100%;height:100%;transform-origin:center center;will-change:transform;transition:transform .16s ease;object-fit:contain}
+.player.gesturing .video-stage video{transition:none!important}
+.player.cinema{box-shadow:0 0 0 9999px #000}.player.zoomed .video-stage video{cursor:grab}.player.zoomed .video-stage video:active{cursor:grabbing}
+.zoom-panel,.settings-panel,.subs-panel,.audio-panel,.chapters-panel{position:absolute;right:10px;bottom:76px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(15,15,18,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9;touch-action:pan-y}
+.zoom-panel{width:min(290px,calc(100% - 20px));padding:12px;z-index:8}
+.zoom-panel .ztitle{font-weight:600;font-size:13px}.zoom-presets{display:flex;gap:6px;flex-wrap:wrap}.zoom-presets button,.fit-btn{border:1px solid var(--line-strong);background:#1b1b20;color:#e4e4e7;border-radius:8px;padding:7px 9px;font:500 12px var(--body);cursor:pointer}.zoom-presets button.active,.fit-btn.active{background:var(--red);border-color:var(--red);color:#fff}
+.zoom-range{width:100%;accent-color:var(--red);margin:10px 0 4px}.zrow{display:flex;align-items:center;gap:10px}.zvalue{min-width:42px;text-align:right;font-variant-numeric:tabular-nums;color:#d4d4d8;font-size:12px}.zoom-help{font-size:11px;color:var(--dim);margin-top:6px}
+.settings-panel{width:210px;padding:6px;z-index:8}.menu-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:#e4e4e7;padding:9px 10px;border-radius:8px;font:500 13px var(--body);cursor:pointer;text-align:left}.menu-item:hover{background:rgba(255,255,255,.07)}.menu-item small{color:var(--muted);font-weight:400}
+.badge-live{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.06em;z-index:6;opacity:0;transition:opacity .2s;pointer-events:none}.player.is-live .badge-live{opacity:1}
+
+/* stream metadata & actions */
+.meta-wrap{margin-top:18px;display:flex;flex-direction:column;gap:14px}
+.meta-head{display:flex;flex-direction:column;gap:8px}
+.meta-title{font-family:var(--body);font-size:clamp(17px,2.8vw,22px);font-weight:650;line-height:1.35;letter-spacing:-.015em;overflow-wrap:anywhere;margin:0;color:var(--text)}
+.meta-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:7px;background:var(--surface);border:1px solid var(--line);color:#d4d4d8;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.pill svg{width:13px;height:13px;color:var(--muted);flex:none}
+
+.stack-acts{display:flex;flex-direction:column;gap:8px}
+.primary-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn.full{width:100%;padding:12px 16px;border-radius:11px;font-size:14px;font-weight:600}
+.btn.secondary-fill{background:var(--surface);color:var(--text);border:1px solid var(--line-strong)}
+.btn.secondary-fill:hover{background:var(--surface-2);border-color:#3f3f46}
+.sub-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sub-acts .btn{padding:9px 12px;font-size:13px;font-weight:500;border-radius:10px}
+
+.info-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.info-row{display:flex;align-items:flex-start;gap:14px;padding:13px 16px;font-size:13.5px}
+.info-row+.info-row{border-top:1px solid #1d1d21}
+.info-key{width:64px;flex:none;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--dim);text-transform:uppercase;padding-top:2px}
+.info-val{flex:1;min-width:0;color:var(--text);font-weight:500;overflow-wrap:anywhere;line-height:1.45;font-variant-numeric:tabular-nums}
+
+.ext-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ext-head{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--dim);text-transform:uppercase;padding:12px 16px 8px}
+.ext-list{display:flex;flex-direction:column}
+.ext-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;border-top:1px solid #1d1d21;background:transparent;color:var(--text);text-align:left;font-family:var(--body);cursor:pointer;transition:background .12s;touch-action:manipulation}
+.ext-item:hover{background:rgba(255,255,255,.04)}
+.ext-item:active{background:rgba(255,255,255,.07)}
+.ext-icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;overflow:hidden}
+.ext-icon svg{width:24px;height:24px;stroke:none;fill:none}
+.ext-icon.vlc{background:#ea580c}
+.ext-icon.mx{background:#2563eb}
+.ext-icon.nplayer{background:#1c1c21;border:1px solid #2b2b33}
+.ext-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ext-meta b{font-size:14px;font-weight:600;color:var(--text);line-height:1.3}
+.ext-meta span{font-size:12px;color:var(--dim)}
+.ext-chev{width:16px;height:16px;color:var(--dim);flex:none}
+
+.view-footer{margin-top:20px;padding-top:16px;border-top:1px solid #19191d;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--dim);font-size:12px}
+.view-footer .logo{font-size:13px;color:var(--muted)}
+.source-line{margin-top:10px;color:var(--dim);font-size:12px;word-break:break-all}.source-line code{color:var(--muted)}
+.fail{margin-top:14px;padding:16px;border:1px solid var(--line-err);background:var(--red-deep);border-radius:12px;color:#fca5a5;line-height:1.55;font-size:13.5px}
+.transcode-box{margin-top:12px;padding:14px;border:1px solid var(--line);background:var(--surface);border-radius:12px;color:#d4d4d8}.transcode-box b{display:block;color:var(--text);margin-bottom:4px}.transcode-progress{height:4px;border-radius:9px;background:#27272a;overflow:hidden;margin:10px 0 6px}.transcode-progress i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}.transcode-status{font-size:12px;color:var(--muted);min-height:18px}
+.fail b{display:block;color:#fff;margin-bottom:4px;font-family:var(--body);font-weight:650;font-size:15px}
+.fail ul{margin:6px 0 0;padding-left:18px;color:#fca5a5}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,12px);background:#1b1b20;border:1px solid #2e2e36;color:var(--text);padding:9px 15px;border-radius:10px;font-size:13px;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.18s;z-index:30;max-width:calc(100% - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:560px){
+  header{padding:0 16px;height:56px}
+  main{padding:0 0 40px}
+  .open{margin:20px 16px 0;padding:20px}
+  .player{border-radius:0;border-left:0;border-right:0}
+  .meta-wrap{padding:0 16px;margin-top:16px}
+  .fail,.transcode-box{margin-left:16px;margin-right:16px}
+  .primary-acts{grid-template-columns:1fr}
+  form{flex-direction:column}
+  .controls{padding:26px 6px 4px}
+  .ib{width:38px;height:38px}.time{padding:0 4px;font-size:12px}
+  .vgroup{display:none}
+  .bigplay{width:56px;height:56px}.bigplay svg{width:24px;height:24px}
+  .zoom-panel,.settings-panel,.subs-panel,.audio-panel,.chapters-panel{bottom:64px;right:8px}
+  .zoom-presets button{padding:8px 10px}
+  .video-stage video{transition:transform .12s ease}
+  .view-footer{flex-direction:column;align-items:center;text-align:center;gap:4px}
+}
+
+/* pro-player menus */
+.subs-panel,.audio-panel,.chapters-panel{width:min(320px,calc(100% - 20px));max-height:min(60vh,410px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:10px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px}.panel-title{font-weight:650;font-size:13px}.panel-close{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;width:28px;height:28px;border-radius:7px;cursor:pointer;display:grid;place-items:center}.panel-close:hover{background:rgba(255,255,255,.08);color:#fff}.panel-note{font-size:11.5px;color:var(--dim);padding:0 6px 6px;line-height:1.45}.panel-scan{padding:4px 6px 6px}
+.panel-input{width:100%;padding:9px 10px;margin:4px 0 8px;background:#0c0c0e;border:1px solid var(--line-strong);border-radius:8px;color:#fff;font:13px var(--body)}
+.menu-list{display:flex;flex-direction:column;gap:2px}.menu-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:transparent;color:#e4e4e7;padding:9px 10px;border-radius:8px;font:500 13px var(--body);cursor:pointer;text-align:left;touch-action:manipulation}.menu-choice:hover{background:rgba(255,255,255,.06)}.menu-choice.active{background:var(--red);color:#fff}.menu-choice small{color:var(--muted);flex:none}.menu-choice.active small{color:#fff}
+.mini-btn{border:1px solid var(--line-strong);background:#1b1b20;color:#e4e4e7;border-radius:8px;padding:7px 10px;font:500 12px var(--body);cursor:pointer;touch-action:manipulation}.mini-btn:hover{background:#232329}.mini-btn:disabled{opacity:.5;cursor:wait}.mini-btn.full{width:100%}
+.panel-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.panel-divider{height:1px;background:rgba(255,255,255,.08);margin:8px 0}
+.subtitle-badge{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);max-width:86%;padding:3px 9px;text-align:center;font-size:clamp(13px,2vw,17px);font-weight:600;line-height:1.35;white-space:pre-line;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px #000;color:#fff;pointer-events:none;z-index:5}
+.player.ext-subs video::-webkit-media-text-track-container,.player.ext-subs video::-webkit-media-text-track-display{display:none!important}
+.audio-stage{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;pointer-events:none;background:#0a0a0c;z-index:1}.player.audio-only .audio-stage{display:flex}
+.audio-stage-icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);display:grid;place-items:center;color:var(--red)}.audio-stage-icon svg{width:24px;height:24px}
+.audio-stage-title{font-weight:600;font-size:14.5px;color:#e4e4e7;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.audio-stage-sub{font-size:12px;color:var(--muted)}
+.player.locked .controls,.player.locked .badge-live{display:none}
+.lock-indicator{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:7px 13px;border-radius:99px;background:rgba(12,12,14,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:500;z-index:12;opacity:0;pointer-events:none;transition:.18s;cursor:pointer}.player.locked .lock-indicator{opacity:1;pointer-events:auto}
+.gesture-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(12,12,14,.88);padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;z-index:12}.gesture-hint.show{animation:rp .75s ease-out}
+@media(max-width:560px){.subtitle-badge{bottom:58px}.panel-input{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="?"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 512 512"><rect x="20" y="20" width="472" height="472" rx="112" fill="#141417" stroke="#2c2c33" stroke-width="14"/><path d="M220 122H292L402 390H332L256 198L180 390H110L220 122Z" fill="#f4f4f5" stroke="none"/><path d="M224 252L338 317L224 382Z" fill="#e51919" stroke="none"/></svg></span><span>AIKU<span>PLAYER</span></span></a>
+  <button class="btn ghost share-btn hidden" id="shareBtn" type="button"><svg viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>Share</button>
+</header>
+
+<main>
+  <section id="open" class="card open hidden">
+    <h1>Play any video link</h1>
+    <p class="sub">Paste a direct video URL. Nothing is uploaded or stored.</p>
+    <form id="openForm">
+      <input id="urlIn" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://example.com/video.mp4" required>
+      <button class="btn">Play</button>
+    </form>
+    <div class="open-divider">or</div>
+    <div class="local-row">
+      <input id="localFile" type="file" accept="video/*,.mkv,.mk3d,.avi,.flv,.wmv,.asf,.ts,.mts,.m2ts,.m2v,.mpg,.mpeg,.mpe,.vob,.3gp,.3g2,.ogv,.ogm,.divx,.rm,.rmvb,.m4v,.mov,.webm,.mp4,.mxf,.m2p,.m3u8,.mpd,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.ape,.alac" hidden>
+      <button class="btn ghost" id="localFileBtn" type="button">Select video / audio / playlist</button>
+      <span class="local-hint">Plays locally on this device.</span>
+    </div>
+    <div class="open-divider">hls playlist</div>
+    <div class="local-row">
+      <input id="playlistUrl" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Paste .m3u8 playlist URL">
+      <button class="btn ghost" id="playlistLoad" type="button">Load playlist</button>
+    </div>
+    <div id="playlistChoices" class="playlist-choices hidden"></div>
+    <div id="openErr" class="err" role="alert"></div>
+    <div class="chips"><b>MP4</b><b>WebM</b><b>HLS</b><b>Direct URLs</b><b>Google Drive*</b><b>Dropbox*</b></div>
+    <p class="note">*MKV and some codecs only play if your browser supports them. The link must be a direct file link, not a web page.</p>
+  </section>
+
+  <section id="view" class="hidden">
+    <div id="player" class="player">
+      <div class="video-stage" id="stage"><video id="v" playsinline preload="metadata" referrerpolicy="no-referrer"></video><audio id="extAudio" preload="auto" referrerpolicy="no-referrer"></audio></div>
+      <div class="audio-stage" id="audioStage" aria-hidden="true">
+        <div class="audio-stage-icon"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+        <div class="audio-stage-title" id="audioStageTitle">Audio track</div>
+        <div class="audio-stage-sub" id="audioStageSub">Audio playback</div>
+      </div>
+      <div class="center"><div class="spin"></div><div class="bigplay"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></div></div>
+      <div id="rl" class="ripple l">−10s</div><div id="rr" class="ripple r">+10s</div>
+<div class="zoom-panel hidden" id="zoomPanel">
+        <div class="panel-head"><div class="ztitle">Zoom & screen fit</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div class="zoom-presets">
+          <button data-zoom="fit" class="active">Fit</button><button data-zoom="fill">Fill screen</button><button data-zoom="1">100%</button><button data-zoom="1.25">125%</button><button data-zoom="1.5">150%</button><button data-zoom="2">200%</button>
+        </div>
+        <div class="zrow"><input id="zoomRange" class="zoom-range" type="range" min="1" max="3" step="0.01" value="1"><span id="zoomValue" class="zvalue">100%</span></div>
+        <div class="zoom-help">Pinch to zoom on mobile. Drag the video when zoomed.</div>
+      </div>
+      <div class="subtitle-badge" id="subtitleBadge"></div>
+      <div class="lock-indicator">🔒 Controls locked · tap here to unlock</div>
+      <div class="gesture-hint" id="gestureHint"></div>
+      <div class="subs-panel hidden" id="subsPanel">
+        <div class="panel-head"><div class="panel-title">Subtitles & captions</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div id="subsList" class="menu-list"></div>
+        <div class="panel-note panel-scan" id="subScanStatus"></div>
+        <div class="panel-note">Supports WebVTT, SubRip (.srt), ASS/SSA, MicroDVD (.sub), HLS &amp; embedded tracks.</div>
+        <input id="subUrl" class="panel-input" placeholder="Subtitle .vtt / .srt / .ass URL">
+        <div class="panel-actions"><input id="subFile" type="file" accept=".vtt,.srt,.ass,.ssa,.txt,.sub,text/vtt,application/x-subrip" hidden><button class="mini-btn" id="subFileBtn" type="button">Add subtitle file</button><button class="mini-btn" id="subUrlBtn" type="button">Add URL</button></div>
+      </div>
+      <div class="audio-panel hidden" id="audioPanel">
+        <div class="panel-head"><div class="panel-title">Audio / language</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div id="audioList" class="menu-list"></div>
+        <div class="panel-note panel-scan" id="audioScanStatus"></div>
+        <div class="panel-note">Switch HLS, native, external, or embedded FFmpeg audio tracks.</div>
+        <input id="audioUrl" class="panel-input" placeholder="External audio URL (.mp3, .m4a, .aac, .ogg...)">
+        <div class="panel-actions"><input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.ape,.alac,.ac3,.dts" hidden><button class="mini-btn" id="audioFileBtn" type="button">Add audio file</button><button class="mini-btn" id="audioUrlBtn" type="button">Add URL</button></div>
+      </div>
+      <div class="chapters-panel hidden" id="chaptersPanel">
+        <div class="panel-head"><div class="panel-title">Chapters</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div id="chaptersList" class="menu-list"></div>
+        <div class="panel-note" id="chaptersNote">No chapter track detected.</div>
+      </div>
+      <div class="settings-panel hidden" id="settingsPanel">
+        <button class="menu-item" id="aspectBtn">Screen mode <small id="aspectValue">Fit</small></button>
+        <button class="menu-item" id="qualityBtn">Quality <small id="qualityValue">Auto</small></button>
+        <button class="menu-item" id="cinemaBtn">Cinema mode <small id="cinemaValue">Off</small></button>
+        <button class="menu-item" id="resetBtn">Reset player <small>↺</small></button>
+      </div>
+      <div class="controls" id="ctl">
+        <div class="bar" id="bar"><div class="track"><div class="buf" id="buf"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div><div class="tip" id="tip">0:00</div></div>
+        <div class="row">
+          <button class="ib" id="pp" aria-label="Play/Pause"></button>
+          <button class="ib" id="back" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M9.8 9v6" stroke-width="1.6"/><rect x="12.2" y="9" width="3.6" height="6" rx="1.8" stroke-width="1.6"/></svg></button>
+          <button class="ib" id="fwd" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M9.8 9v6" stroke-width="1.6"/><rect x="12.2" y="9" width="3.6" height="6" rx="1.8" stroke-width="1.6"/></svg></button>
+          <div class="vgroup row"><button class="ib" id="mute" aria-label="Mute"></button><input id="vol" class="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button class="ib speed" id="speed" aria-label="Playback speed">1×</button>
+          <button class="ib" id="subsBtn" aria-label="Subtitles"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6 11h5M13 11h5M6 15h3M11 15h7"/></svg></button>
+          <button class="ib" id="audioBtn" aria-label="Audio language"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+          <button class="ib" id="chaptersBtn" aria-label="Chapters"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h7"/></svg></button>
+          <button class="ib" id="lockBtn" aria-label="Lock controls"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
+          <button class="ib" id="zoomBtn" aria-label="Zoom and fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M9 9h6v6H9z"/></svg></button>
+          <button class="ib" id="settingsBtn" aria-label="Player settings"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a2 2 0 0 0-3.4 1.4v.2a2 2 0 1 1-4 0v-.2a2 2 0 0 0-3.4-1.4l-.1.1A2 2 0 1 1 3 15.1l.1-.1A2 2 0 0 0 1.7 11.6h-.2a2 2 0 1 1 0-4h.2A2 2 0 0 0 3 4.2l-.1-.1A2 2 0 1 1 5.7 1.3l.1.1A2 2 0 0 0 9.2 0h.2a2 2 0 1 1 4 0v.2a2 2 0 0 0 3.4 1.4l.1-.1A2 2 0 1 1 19.7 4l-.1.1A2 2 0 0 0 21 7.4h.2a2 2 0 1 1 0 4H21a2 2 0 0 0-1.4 3.4Z"/></svg></button>
+          <button class="ib" id="pip" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor"/></svg></button>
+          <button class="ib" id="fs" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div id="fail" class="fail hidden"></div>
+    <div id="sourceLine" class="source-line hidden"></div>
+    <div class="meta-wrap">
+      <div class="meta-head">
+        <h1 id="title" class="meta-title">Video</h1>
+        <div class="meta-pills">
+          <span class="pill hidden" id="metaSizePill"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg><span id="metaSizePillText">0 B</span></span>
+          <span class="pill" id="metaKindPill"><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg><span id="metaKindPillText">Video Stream</span></span>
+        </div>
+      </div>
+      <div class="stack-acts">
+        <div class="primary-acts">
+          <button class="btn full" id="downloadBtn" type="button"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>Download</button>
+          <button class="btn full secondary-fill" id="copyDownload" type="button"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy Link</button>
+        </div>
+        <div class="sub-acts">
+          <button class="btn ghost" id="copy" type="button"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy player link</button>
+          <a class="btn ghost" href="?">Open another</a>
+        </div>
+      </div>
+      <div class="info-card">
+        <div class="info-row"><span class="info-key">Name</span><span class="info-val" id="metaNameVal">Video</span></div>
+        <div class="info-row"><span class="info-key">Size</span><span class="info-val" id="metaSizeVal">Checking…</span></div>
+      </div>
+      <div class="ext-card">
+        <div class="ext-head">Open in external player</div>
+        <div class="ext-list">
+          <button class="ext-item" type="button" data-ext="vlc">
+            <span class="ext-icon vlc" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M13.5 5h5l5.5 18H8L13.5 5Z" fill="#fff"/><path d="M11.7 11h8.6l1.2 4H10.5l1.2-4Z" fill="#f97316"/><path d="M9.6 18h12.8l1.1 3.5H8.5L9.6 18Z" fill="#f97316"/><rect x="6" y="23" width="20" height="3" rx="1.2" fill="#fff"/></svg></span>
+            <span class="ext-meta"><b>VLC</b><span>Android only</span></span>
+            <svg class="ext-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button class="ext-item" type="button" data-ext="mx">
+            <span class="ext-icon mx" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#60a5fa"/><path d="M13 11l9 5-9 5z" fill="#fff"/></svg></span>
+            <span class="ext-meta"><b>MX Player</b><span>Android &amp; iOS</span></span>
+            <svg class="ext-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button class="ext-item" type="button" data-ext="nplayer">
+            <span class="ext-icon nplayer" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="npGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22c55e"/><stop offset="50%" stop-color="#eab308"/><stop offset="100%" stop-color="#ef4444"/></linearGradient></defs><path d="M9 6.5c0-1.2 1.3-1.9 2.3-1.3l14.2 9.5c.9.6.9 2 0 2.6l-14.2 9.5c-1 .6-2.3-.1-2.3-1.3V6.5Z" fill="url(#npGrad)"/></svg></span>
+            <span class="ext-meta"><b>nPlayer</b><span>iOS &amp; macOS</span></span>
+            <svg class="ext-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="view-footer">
+        <span class="logo"><span>AIKU<span>PLAYER</span></span></span>
+        <small>Direct stream &amp; browser FFmpeg player</small>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const v = $('v'), extAudio = $('extAudio'), P = $('player');
+  const ICO = {
+    play:'<svg viewBox="0 0 24 24" class="fill-play"><path d="M7 4l13 8-13 8z"/></svg>',
+    pause:'<svg viewBox="0 0 24 24" class="fill-play"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+    vol:'<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+    mute:'<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/></svg>'
+  };
+  const fmt = s => { if (!Number.isFinite(s) || s < 0) return '0:00'; s=Math.floor(s); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
+  const CDN_BASES = ['https://cdn.jsdelivr.net/npm', 'https://unpkg.com'];
+  const AUDIO_EXT_RE = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|weba|wma|ape|alac|ac3|eac3|dts)(?:$|[?#])/i;
+  const TEXT_SUB_CODECS = new Set(['subrip','srt','ass','ssa','webvtt','mov_text','text','jacosub','microdvd','mpl2','pjs','realtext','sami','stl','subviewer','subviewer1','vplayer']);
+  const BITMAP_SUB_CODECS = new Set(['hdmv_pgs_subtitle','dvd_subtitle','dvb_subtitle','xsub','dvb_teletext']);
+  const UNSUPPORTED_VIDEO_AUDIO_CODECS = new Set(['ac3','eac3','dts','dca','truehd','mlp','wmav1','wmav2','wmapro','alac','ape','pcm_bluray','pcm_dvd']);
+  const FULL_DOWNLOAD_LIMIT = 200 * 1024 * 1024;
+  const MAX_WASM_DOWNLOAD = 1200 * 1024 * 1024;
+
+  let toastTimer, hls=null, source='', rawMediaSource='', rawLocalFile=null, rawMediaName='', key='', idleTimer, lastTap=0, tapTimer=null, dragging=false, proxyTried=false, hlsProxy=false, localPlayback=false, localObjectUrl='', convertedObjectUrl='', zoom=1, fitMode='fit', panX=0, panY=0, panStart=null, pinchStart=null, pinchZoomStart=1, pinchActive=false, pinchJustEnded=false, suppressClick=false, suppressTimer=null, downWasIdle=false, qualityLevels=[], locked=false, chapterCues=[], mediaEpoch=0, pendingAudioUnlock=false;
+  let subtitleTracks=[], subObjectUrls=[], activeSubtitle={kind:'off',index:-1}, embeddedSubtitleStreams=[];
+  let audioTracks=[], extAudioSources=[], audioObjectUrls=[], activeAudio={kind:'default',index:-1}, embeddedAudioStreams=[], extractedAudioCache=new Map(), playerVolume=1, playerMuted=false;
+  let ffmpeg=null, ffmpegLoading=null, ffmpegQueue=Promise.resolve(), ffInputCache={key:'',path:'',mounted:false}, ffProbeCache={key:'',data:null}, converting=false, currentLocalFileName='', isConvertedPlayback=false;
+  let remoteProbeInfo={key:'',totalSize:0,acceptRanges:false,needsProxy:false,ext:'',headBuf:null}, mkvIndexCache={key:'',index:null};
+  let rangeAudioSession=null, rangeSubSession=null, extAudioChunkOffset=null;
+  let mediaTotalBytes=0, mediaMetaSettled=false, mediaProbeKind='', metaFetchAbort=null;
+
+  function currentMediaKey(){
+    return rawLocalFile
+      ? ('local:'+rawLocalFile.name+':'+rawLocalFile.size+':'+rawLocalFile.lastModified)
+      : ('remote:'+rawMediaSource);
+  }
+  function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>e.classList.remove('show'),2400); }
+  function validUrl(raw){ try { const u=new URL(raw); return /^https?:$/.test(u.protocol)&&u.hostname.includes('.'); } catch { return false; } }
+  function normalize(raw){
+    let u=String(raw||'').trim(); if(!u)return null; if(!/^https?:\/\//i.test(u))u='https://'+u; if(!validUrl(u))return null;
+    const x=new URL(u);
+    if(/(^|\.)dropbox\.com$/i.test(x.hostname)){ x.searchParams.delete('dl'); x.searchParams.set('raw','1'); return x.toString(); }
+    if(/drive\.google\.com$/i.test(x.hostname)){
+      const m=x.pathname.match(/\/file\/d\/([^/]+)/i)||x.pathname.match(/\/d\/([^/]+)/i);
+      const id=m?m[1]:x.searchParams.get('id');
+      if(id)return 'https://drive.usercontent.google.com/download?id='+encodeURIComponent(id)+'&export=download&confirm=t';
+    }
+    return x.toString();
+  }
+  function fileName(u){ try { const p=new URL(u).pathname.split('/').filter(Boolean).pop(); return p?decodeURIComponent(p):'Video'; } catch { return 'Video'; } }
+  function filenameFromHeaders(headers){
+    const cd=headers?.get?.('content-disposition')||'';
+    const mStar=cd.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;\r\n]+)/i);
+    if(mStar){ try{ return decodeURIComponent(mStar[1].replace(/^["']|["']$/g,'').trim()); }catch{} }
+    const mBasic=cd.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i);
+    if(mBasic){ const raw=(mBasic[1]||mBasic[2]||'').trim(); try{ return decodeURIComponent(raw); }catch{ return raw; } }
+    return '';
+  }
+  function extFromName(name, fallback='mkv'){ const m=String(name||'').split('?')[0].split('#')[0].match(/\.([a-z0-9]+)$/i); return m?m[1].toLowerCase():fallback; }
+  function isAudioHint(u, name=''){ return AUDIO_EXT_RE.test(u||'') || AUDIO_EXT_RE.test(name||''); }
+  function setIcons(){ $('pp').innerHTML=v.paused?ICO.play:ICO.pause; $('mute').innerHTML=(playerMuted||playerVolume===0)?ICO.mute:ICO.vol; }
+  function setLoading(on){ P.classList.toggle('loading',on); }
+  function proxyUrl(u){ return '/api/proxy?url='+encodeURIComponent(u); }
+  function formatBytes(bytes){
+    const b=Number(bytes);
+    if(!Number.isFinite(b) || b<=0) return '';
+    const units=['B','KB','MB','GB','TB'];
+    let val=b, i=0;
+    while(val>=1024 && i<units.length-1){ val/=1024; i++; }
+    return (i===0 ? String(Math.round(val)) : val.toFixed(2)) + ' ' + units[i];
+  }
+  function updateMediaMetaUI(){
+    const name=rawMediaName || $('title').textContent || 'Video';
+    if($('metaNameVal')) $('metaNameVal').textContent=name;
+    const isHls=/\.m3u8(?:$|[?#])/i.test(rawMediaSource || source);
+    const sizeStr=formatBytes(mediaTotalBytes);
+    if($('metaSizeVal')) $('metaSizeVal').textContent=sizeStr || (isHls ? 'Adaptive stream' : (mediaMetaSettled ? 'Unknown' : 'Checking…'));
+    if($('metaSizePill')){
+      $('metaSizePill').classList.toggle('hidden', !sizeStr);
+      $('metaSizePillText').textContent=sizeStr;
+    }
+    const isAudio = mediaProbeKind==='audio' || P.classList.contains('audio-only') || (!mediaProbeKind && isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName));
+    if($('metaKindPillText')){
+      $('metaKindPillText').textContent = isHls
+        ? 'HLS Stream'
+        : (localPlayback ? (isAudio ? 'Local Audio' : 'Local Video') : (isAudio ? 'Audio Stream' : 'Video Stream'));
+    }
+  }
+  function buildExternalPlayerUrl(app, url, title='Video'){
+    if(!url) return '';
+    let parsed;
+    try{ parsed=new URL(url); }catch{ return ''; }
+    const scheme=parsed.protocol.replace(/:$/,'') || 'https';
+    const noScheme=url.replace(/^[a-z]+:\/\//i,'');
+    const encTitle=encodeURIComponent(title || 'Video');
+    const isAndroid=/Android/i.test(navigator.userAgent||'');
+    if(app==='vlc'){
+      return isAndroid
+        ? `intent://${noScheme}#Intent;scheme=${scheme};action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;S.title=${encTitle};end`
+        : `vlc://${url}`;
+    }
+    if(app==='mx'){
+      return isAndroid
+        ? `intent://${noScheme}#Intent;scheme=${scheme};action=android.intent.action.VIEW;type=video/*;package=com.mxtech.videoplayer.ad;S.title=${encTitle};end`
+        : `mxplayer://${noScheme}`;
+    }
+    if(app==='nplayer') return `nplayer-${url}`;
+    return '';
+  }
+  async function fetchRemoteMeta(u){
+    if(!u || localPlayback) return;
+    if(metaFetchAbort) try{ metaFetchAbort.abort(); }catch{}
+    const ac=new AbortController();
+    metaFetchAbort=ac;
+    const applyHeaders=res=>{
+      if(!res || rawMediaSource!==u || localPlayback) return false;
+      const cKey=currentMediaKey();
+      if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:remoteProbeInfo.needsProxy,ext:'',headBuf:null};
+      const cdName=filenameFromHeaders(res.headers);
+      if(cdName && (rawMediaName==='download' || rawMediaName==='Video' || !rawMediaName)){
+        rawMediaName=cdName;
+        $('title').textContent=cdName;
+        document.title=cdName+' – Aiku Player';
+      }
+      const cr=res.headers.get('content-range')||'';
+      const crTotal=Number((cr.split('/')[1]||'').trim());
+      const cl=Number(res.headers.get('content-length')||0);
+      const total=(Number.isFinite(crTotal) && crTotal>0)
+        ? crTotal
+        : (res.status!==206 && Number.isFinite(cl) && cl>0 ? cl : 0);
+      if(total>0) mediaTotalBytes=total;
+      const ct=(res.headers.get('content-type')||'').toLowerCase();
+      if(ct.startsWith('audio/')) mediaProbeKind='audio';
+      updateAudioStage();
+      updateMediaMetaUI();
+      return total>0;
+    };
+    try{
+      for(const target of [u, proxyUrl(u)]){
+        if(rawMediaSource!==u || ac.signal.aborted) return;
+        try{
+          const r=await fetch(target, { method:'HEAD', signal:ac.signal });
+          if(r.ok && applyHeaders(r)){
+            if(target!==u){
+              const cKey=currentMediaKey();
+              if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:true,ext:'',headBuf:null};
+              else remoteProbeInfo.needsProxy=true;
+            }
+            mediaMetaSettled=true;
+            updateMediaMetaUI();
+            return;
+          }
+        }catch{}
+      }
+      for(const target of [u, proxyUrl(u)]){
+        if(rawMediaSource!==u || ac.signal.aborted) return;
+        const reqAc=new AbortController();
+        const onAbort=()=>reqAc.abort();
+        ac.signal.addEventListener('abort', onAbort, { once:true });
+        try{
+          const r=await fetch(target, { headers:{ Range:'bytes=0-1' }, signal:reqAc.signal });
+          if(r.ok || r.status===206){
+            if(target!==u){
+              const cKey=currentMediaKey();
+              if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:true,ext:'',headBuf:null};
+              else remoteProbeInfo.needsProxy=true;
+            }
+            const okTotal=applyHeaders(r);
+            try{ reqAc.abort(); }catch{}
+            try{ r.body?.cancel?.(); }catch{}
+            if(okTotal || target!==u){
+              mediaMetaSettled=true;
+              updateMediaMetaUI();
+              return;
+            }
+          } else {
+            try{ reqAc.abort(); }catch{}
+          }
+        }catch{}
+      }
+    }finally{
+      if(rawMediaSource===u && !mediaMetaSettled){
+        mediaMetaSettled=true;
+        updateMediaMetaUI();
+      }
+    }
+  }
+  function showSource(){ updateMediaMetaUI(); }
+  function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function extFromContentType(ct){
+    const m=String(ct||'').toLowerCase().split(';')[0].trim();
+    const map={'video/mp4':'mp4','video/x-matroska':'mkv','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi','video/x-flv':'flv','video/x-ms-wmv':'wmv','video/mp2t':'ts','video/3gpp':'3gp','audio/mpeg':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/wav':'wav','audio/x-ms-wma':'wma','audio/ac3':'ac3'};
+    return map[m]||'';
+  }
+  function updateAudioStage(){
+    const hasMeta = v.readyState >= 1;
+    const isHls = /\.m3u8(?:$|[?#])/i.test(source);
+    const isAudio = (hasMeta && v.videoWidth === 0 && !isHls) || (!hasMeta && isAudioHint(rawMediaSource || source, currentLocalFileName || rawMediaName));
+    P.classList.toggle('audio-only', Boolean(isAudio));
+    $('audioStageTitle').textContent = $('title').textContent || 'Audio track';
+    $('audioStageSub').textContent = activeAudio.kind === 'ext' && extAudioSources[activeAudio.index]
+      ? 'Audio: ' + extAudioSources[activeAudio.index].label
+      : 'Audio playback';
+    updateMediaMetaUI();
+  }
+
+  function applyAudioOutput(){
+    if(activeAudio.kind==='ext' && (extAudio.src || rangeAudioSession)){
+      v.muted=true;
+      extAudio.muted=playerMuted;
+      extAudio.volume=playerVolume;
+    } else {
+      v.muted=playerMuted;
+      v.volume=playerVolume;
+      if(!extAudio.paused) extAudio.pause();
+      extAudio.muted=true;
+    }
+    $('vol').value=playerMuted?0:playerVolume;
+    setIcons();
+    updateAudioStage();
+  }
+
+  function isTimeInBuffered(el, t, tol=0.05){
+    try{
+      for(let i=0;i<el.buffered.length;i++){
+        if(t>=el.buffered.start(i)-tol && t<=el.buffered.end(i)-0.05) return true;
+      }
+    }catch{}
+    return false;
+  }
+
+  function syncExternalAudio(forceSeek=false){
+    if(activeAudio.kind!=='ext' || !extAudio.src) return;
+    extAudio.playbackRate=v.playbackRate||1;
+    if(extAudioChunkOffset!==null){
+      const relTime=(v.currentTime||0)-extAudioChunkOffset;
+      if(relTime<0 || (Number.isFinite(extAudio.duration) && relTime>extAudio.duration+0.2)){
+        if(!extAudio.paused) extAudio.pause();
+        return;
+      }
+      if(extAudio.readyState>=1){
+        const diff=Math.abs((extAudio.currentTime||0)-relTime);
+        if(forceSeek || diff>0.25) try{ extAudio.currentTime=Math.max(0,relTime); }catch{}
+      }
+    } else if(extAudio.readyState>=1 && Number.isFinite(v.currentTime)){
+      if(rangeAudioSession && !isTimeInBuffered(extAudio, v.currentTime, 0.35)){
+        if(!extAudio.paused) extAudio.pause();
+        return;
+      }
+      const diff=Math.abs((extAudio.currentTime||0)-v.currentTime);
+      if(forceSeek || diff>0.25){
+        let targetT=v.currentTime;
+        if(rangeAudioSession){
+          try{
+            for(let i=0;i<extAudio.buffered.length;i++){
+              const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
+              if(targetT>=bs-0.35 && targetT<=be-0.05){ targetT=Math.max(bs, targetT); break; }
+            }
+          }catch{}
+        }
+        const maxT=Number.isFinite(extAudio.duration)?Math.max(0,extAudio.duration-0.05):targetT;
+        try{ extAudio.currentTime=Math.max(0,Math.min(targetT,maxT)); }catch{}
+      }
+    }
+    if(!v.paused && !v.ended){
+      if(extAudio.paused && (!rangeAudioSession || isTimeInBuffered(extAudio, v.currentTime, 0.35))){
+        extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(err=>{
+          if(err?.name==='NotAllowedError' && !pendingAudioUnlock){
+            pendingAudioUnlock=true;
+            toast('Tap video to enable audio');
+          }
+        });
+      }
+    } else if(!extAudio.paused){
+      extAudio.pause();
+    }
+  }
+
+  function fail(title,msg,details=true){
+    setLoading(false); const f=$('fail'); f.classList.remove('hidden');
+    const retryBtn=(!localPlayback && !proxyTried && rawMediaSource)?'<button class="btn ghost" style="margin-top:12px;margin-right:8px" onclick="window.__aikuRetry&&window.__aikuRetry()">Retry through proxy</button>':'';
+    const convertLabel=isConvertedPlayback?'Re-encode video (FFmpeg)':'Convert / Fix playback (FFmpeg)';
+    const convertBox=(rawMediaSource||rawLocalFile)?'<div class="transcode-box"><b>FFmpeg WebAssembly compatibility mode</b><div>Unsupported containers or codecs (MKV, AVI, AC3/DTS audio, WMA, etc.) can be remuxed or converted locally in your browser.</div><button class="btn" id="ffmpegConvertBtn" style="margin-top:11px" onclick="window.__aikuConvert&&window.__aikuConvert('+String(isConvertedPlayback)+')">'+convertLabel+'</button><div class="transcode-progress"><i id="transcodeBar"></i></div><div class="transcode-status" id="transcodeStatus"></div></div>':'';
+    f.innerHTML='<b>'+escapeHtml(title)+'</b><div>'+escapeHtml(msg)+'</div>'+retryBtn+convertBox+(details?'<ul><li>Use a direct media URL or local file, not a webpage URL.</li><li>Remote URLs automatically fall back to the Vercel streaming proxy.</li><li>For large MKVs, use the Audio/Subtitles menus to stream embedded tracks without downloading the whole file.</li><li>HLS requires a valid .m3u8 playlist and reachable segments.</li></ul>':'');
+  }
+  window.__aikuRetry=()=>{ if(!tryProxy()) toast('Proxy retry already used'); };
+
+  function setTranscodeUI(progress,status){
+    const b=$('transcodeBar'), s=$('transcodeStatus');
+    if(b)b.style.width=Math.max(0,Math.min(100,(Number(progress)||0)*100))+'%';
+    if(s)s.textContent=status||'';
+  }
+
+  const FFMPEG_CACHE_NAME='aiku-ffmpeg-v1';
+  async function fetchFFmpegAsset(pkgPath, asBytes=false){
+    const cacheKey='https://aiku-ffmpeg.cache'+pkgPath;
+    if(typeof caches!=='undefined'){
+      try{
+        const cache=await caches.open(FFMPEG_CACHE_NAME);
+        const hit=await cache.match(cacheKey);
+        if(hit) return asBytes ? await hit.arrayBuffer() : await hit.text();
+      }catch{}
+    }
+    const candidates=[];
+    for(const base of CDN_BASES) candidates.push(base+pkgPath);
+    for(const base of CDN_BASES) candidates.push(proxyUrl(base+pkgPath));
+    let lastErr;
+    for(const url of candidates){
+      try{
+        const r=await fetch(url);
+        if(!r.ok){ lastErr=new Error('HTTP '+r.status+' loading '+pkgPath); continue; }
+        const buf=await r.arrayBuffer();
+        if(typeof caches!=='undefined'){
+          try{
+            const cache=await caches.open(FFMPEG_CACHE_NAME);
+            const ct=pkgPath.endsWith('.wasm')?'application/wasm':'text/javascript; charset=utf-8';
+            await cache.put(cacheKey, new Response(buf.slice(0), { headers:{ 'Content-Type': ct } }));
+          }catch{}
+        }
+        return asBytes ? buf : new TextDecoder('utf-8').decode(buf);
+      }catch(e){ lastErr=e; }
+    }
+    throw lastErr || new Error('Could not load FFmpeg asset: '+pkgPath);
+  }
+
+  async function ensureFFmpeg(onStatus){
+    if(ffmpeg) return ffmpeg;
+    if(ffmpegLoading) return ffmpegLoading;
+    ffmpegLoading=(async()=>{
+      onStatus?.('Loading FFmpeg WebAssembly engine…');
+      const [constCode, errorsCode, utilsCode, classesCodeRaw, workerCodeRaw, coreBuf, wasmBuf] = await Promise.all([
+        fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/const.js'),
+        fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/errors.js'),
+        fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/utils.js'),
+        fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/classes.js'),
+        fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/worker.js'),
+        fetchFFmpegAsset('/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.js', true),
+        fetchFFmpegAsset('/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm', true)
+      ]);
+
+      const mkBlob=(code, mime='text/javascript')=>URL.createObjectURL(new Blob([code],{type:mime}));
+      const constBlob=mkBlob(constCode);
+      const errorsBlob=mkBlob(errorsCode);
+      const utilsBlob=mkBlob(utilsCode);
+
+      const classesCode=classesCodeRaw
+        .replace(/(['"])\.\/const\.js\1/g, JSON.stringify(constBlob))
+        .replace(/(['"])\.\/errors\.js\1/g, JSON.stringify(errorsBlob))
+        .replace(/(['"])\.\/utils\.js\1/g, JSON.stringify(utilsBlob));
+      const workerCode=workerCodeRaw
+        .replace(/(['"])\.\/const\.js\1/g, JSON.stringify(constBlob))
+        .replace(/(['"])\.\/errors\.js\1/g, JSON.stringify(errorsBlob));
+
+      const classesBlob=mkBlob(classesCode);
+      const classWorkerURL=mkBlob(workerCode);
+
+      const [{FFmpeg}] = await Promise.all([import(classesBlob)]);
+      const coreURL=URL.createObjectURL(new Blob([coreBuf],{type:'text/javascript'}));
+      const wasmURL=URL.createObjectURL(new Blob([wasmBuf],{type:'application/wasm'}));
+
+      const engine=new FFmpeg();
+      await engine.load({ classWorkerURL, coreURL, wasmURL });
+      ffmpeg=engine;
+      return engine;
+    })();
+    try{ return await ffmpegLoading; }
+    catch(e){ ffmpegLoading=null; throw e; }
+  }
+
+  function withFFmpegLock(task){
+    const run=()=>task();
+    const p=ffmpegQueue.then(run, run);
+    ffmpegQueue=p.catch(()=>{});
+    return p;
+  }
+
+  async function clearFFmpegSource(engine){
+    if(ffInputCache.mounted){
+      try{ await engine.unmount('/mnt'); }catch{}
+    } else if(ffInputCache.path){
+      try{ await engine.deleteFile(ffInputCache.path); }catch{}
+    }
+    ffInputCache={key:'',path:'',mounted:false};
+  }
+
+  async function readSourceRange(start, end, signal){
+    if(rawLocalFile){
+      const clampedEnd=Math.min(rawLocalFile.size-1, end);
+      const buf=new Uint8Array(await rawLocalFile.slice(start, clampedEnd+1).arrayBuffer());
+      return {buf, total:rawLocalFile.size, status:206, headers:null};
+    }
+    if(!rawMediaSource) throw new Error('No remote URL loaded');
+    const cKey=currentMediaKey();
+    const useProxyFirst = proxyTried || (remoteProbeInfo.key===cKey && remoteProbeInfo.needsProxy);
+    const hdrs = { Range: `bytes=${start}-${end}`, Accept: '*/*' };
+    let res = null;
+    if(!useProxyFirst){
+      try{
+        const r = await fetch(rawMediaSource, { headers: hdrs, signal });
+        if(r.ok || r.status===206) res = r;
+      }catch{}
+    }
+    if(!res){
+      if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:true,ext:'',headBuf:null};
+      else remoteProbeInfo.needsProxy=true;
+      res = await fetch(proxyUrl(rawMediaSource), { headers: hdrs, signal });
+    }
+    if(!res.ok && res.status!==206) throw new Error('Range request failed (HTTP '+res.status+')');
+    const cr=res.headers.get('content-range')||'';
+    const total=Number(cr.split('/')[1]||(res.status!==206 ? res.headers.get('content-length') : 0)||0);
+    if(total>0) mediaTotalBytes=total;
+    const cdName=filenameFromHeaders(res.headers);
+    if(cdName && (rawMediaName==='download' || rawMediaName==='Video' || !rawMediaName)){
+      rawMediaName=cdName;
+      $('title').textContent=cdName;
+      document.title=cdName+' – Aiku Player';
+      showSource();
+      updateAudioStage();
+    } else if(total>0){
+      updateMediaMetaUI();
+    }
+    const buf=new Uint8Array(await res.arrayBuffer());
+    return { buf, total, status: res.status, headers: res.headers, acceptRanges: res.status===206 || /bytes/i.test(res.headers.get('accept-ranges')||'') };
+  }
+
+  function ebmlVint(u8, pos, mask=true){
+    if(pos>=u8.length) return null;
+    const b=u8[pos]; if(!b) return null;
+    let len=1, m=0x80;
+    while(len<=8 && !(b&m)){ len++; m>>=1; }
+    if(len>8 || pos+len>u8.length) return null;
+    let val=mask?(b&(m-1)):b;
+    for(let i=1;i<len;i++) val=val*256+u8[pos+i];
+    return {val, len};
+  }
+  function ebmlUint(u8, pos, len){ let v=0; for(let i=0;i<len;i++) v=v*256+u8[pos+i]; return v; }
+  function ebmlFloat(u8, pos, len){
+    const dv=new DataView(u8.buffer, u8.byteOffset+pos, len);
+    if(len===4) return dv.getFloat32(0,false);
+    if(len===8) return dv.getFloat64(0,false);
+    return 0;
+  }
+
+  function parseMkvClusterTimestamp(clusterBuf, tcScale=1000000, fallbackTime=0){
+    if(!clusterBuf || clusterBuf.length<8) return fallbackTime;
+    let p=0;
+    if(clusterBuf[0]===0x1f && clusterBuf[1]===0x43 && clusterBuf[2]===0xb6 && clusterBuf[3]===0x75){
+      const csz=ebmlVint(clusterBuf, 4, true);
+      if(!csz) return fallbackTime;
+      p=4+csz.len;
+    }
+    const limit=Math.min(clusterBuf.length-2, p+96);
+    while(p<limit){
+      const id=ebmlVint(clusterBuf, p, false); if(!id) break;
+      const sz=ebmlVint(clusterBuf, p+id.len, true); if(!sz) break;
+      const hex=id.val.toString(16), body=p+id.len+sz.len;
+      if(hex==='e7'){
+        if(body+sz.val<=clusterBuf.length) return ebmlUint(clusterBuf, body, sz.val)*tcScale/1e9;
+        break;
+      }
+      if(hex==='a0' || hex==='a3') break;
+      p=body+sz.val;
+    }
+    return fallbackTime;
+  }
+
+  async function parseMkvRangeIndex(onStatus, prefetchedHead=null){
+    const cKey=currentMediaKey();
+    if(mkvIndexCache.key===cKey) return mkvIndexCache.index;
+
+    onStatus?.('Reading MKV seek index…');
+    let headRes=prefetchedHead || (remoteProbeInfo.key===cKey && remoteProbeInfo.headBuf?.length
+      ? { buf:remoteProbeInfo.headBuf, total:remoteProbeInfo.totalSize }
+      : await readSourceRange(0, 65535));
+    let hdr=headRes.buf, total=headRes.total || remoteProbeInfo.totalSize;
+    if(hdr.length<12 || hdr[0]!==0x1a || hdr[1]!==0x45 || hdr[2]!==0xdf || hdr[3]!==0xa3){
+      mkvIndexCache={key:cKey, index:null};
+      return null;
+    }
+
+    const scanHdr=buf=>{
+      let p=0, segDataStart=0, firstCluster=0, cuesPos=0, tcScale=1000000, durationTicks=0;
+      while(p<buf.length-4){
+        const id=ebmlVint(buf,p,false); if(!id) break;
+        const sz=ebmlVint(buf,p+id.len,true); if(!sz) break;
+        const hex=id.val.toString(16), body=p+id.len+sz.len;
+        if(hex==='18538067'){ segDataStart=body; p=body; continue; }
+        if(hex==='114d9b74' || hex==='4dbb' || hex==='1549a966'){ p=body; continue; }
+        if(hex==='2ad7b1'){ tcScale=ebmlUint(buf,body,sz.val)||1000000; }
+        else if(hex==='4489' && (sz.val===4 || sz.val===8)){ durationTicks=ebmlFloat(buf,body,sz.val); }
+        else if(hex==='53ab'){
+          const sid=Array.from(buf.slice(body,body+sz.val)).map(x=>x.toString(16).padStart(2,'0')).join('');
+          p=body+sz.val;
+          const id2=ebmlVint(buf,p,false), sz2=id2&&ebmlVint(buf,p+id2.len,true);
+          if(id2 && sz2 && id2.val.toString(16)==='53ac'){
+            const sp=ebmlUint(buf,p+id2.len+sz2.len,sz2.val);
+            if(sid==='1c53bb6b' && segDataStart) cuesPos=segDataStart+sp;
+            p+=id2.len+sz2.len+sz2.val;
+          }
+          continue;
+        }
+        else if(hex==='1f43b675'){ firstCluster=p; break; }
+        p=body+sz.val;
+      }
+      return {segDataStart, firstCluster, cuesPos, tcScale, duration: durationTicks ? (durationTicks*tcScale/1e9) : 0};
+    };
+
+    let meta=scanHdr(hdr);
+    if(!meta.firstCluster && total>65536){
+      headRes=await readSourceRange(0, Math.min(total-1, 524287));
+      hdr=headRes.buf; total=headRes.total;
+      meta=scanHdr(hdr);
+    }
+    if(!meta.firstCluster || !meta.cuesPos || !total){
+      mkvIndexCache={key:cKey, index:null};
+      return null;
+    }
+
+    const headerBytes=hdr.slice(0, meta.firstCluster);
+    const cuesEndFetch=Math.min(total-1, meta.cuesPos+262143);
+    let cuesRes=await readSourceRange(meta.cuesPos, cuesEndFetch);
+    let cuesBuf=cuesRes.buf;
+    const cues=[];
+    let cp=0;
+    const cid=ebmlVint(cuesBuf,cp,false), csz=cid&&ebmlVint(cuesBuf,cp+cid.len,true);
+    if(!cid || !csz || cid.val.toString(16)!=='1c53bb6b'){
+      mkvIndexCache={key:cKey, index:null};
+      return null;
+    }
+    const fullCuesBytes=cid.len+csz.len+csz.val;
+    if(fullCuesBytes>cuesBuf.length && meta.cuesPos+fullCuesBytes<=total){
+      cuesRes=await readSourceRange(meta.cuesPos, Math.min(total-1, meta.cuesPos+fullCuesBytes-1));
+      cuesBuf=cuesRes.buf;
+    }
+    const cuesEnd=Math.min(cuesBuf.length, cp+fullCuesBytes);
+    cp+=cid.len+csz.len;
+    while(cp<cuesEnd-4){
+      const pid=ebmlVint(cuesBuf,cp,false); if(!pid) break;
+      const psz=ebmlVint(cuesBuf,cp+pid.len,true); if(!psz) break;
+      const pEnd=cp+pid.len+psz.len+psz.val;
+      if(pid.val.toString(16)==='bb'){
+        let q=cp+pid.len+psz.len, time=0, clusterOffset=0;
+        while(q<pEnd){
+          const qid=ebmlVint(cuesBuf,q,false), qsz=qid&&ebmlVint(cuesBuf,q+qid.len,true);
+          if(!qid || !qsz) break;
+          const qHex=qid.val.toString(16), qBody=q+qid.len+qsz.len;
+          if(qHex==='b3') time=ebmlUint(cuesBuf,qBody,qsz.val)*meta.tcScale/1e9;
+          else if(qHex==='b7' && !clusterOffset){
+            let r=qBody, rEnd=qBody+qsz.val;
+            while(r<rEnd){
+              const rid=ebmlVint(cuesBuf,r,false), rsz=rid&&ebmlVint(cuesBuf,r+rid.len,true);
+              if(!rid || !rsz) break;
+              if(rid.val.toString(16)==='f1'){ clusterOffset=meta.segDataStart+ebmlUint(cuesBuf,r+rid.len+rsz.len,rsz.val); break; }
+              r+=rid.len+rsz.len+rsz.val;
+            }
+          }
+          q=qBody+qsz.val;
+        }
+        if(clusterOffset>=meta.firstCluster && clusterOffset<total){
+          if(!cues.length || cues[cues.length-1].clusterOffset!==clusterOffset){
+            cues.push({time, clusterOffset});
+          }
+        }
+      }
+      cp=pEnd;
+    }
+    if(cues.length<2){
+      mkvIndexCache={key:cKey, index:null};
+      return null;
+    }
+    cues.sort((a,b)=>a.clusterOffset-b.clusterOffset);
+    const index={ headerBytes, cues, total, duration: meta.duration || (cues[cues.length-1].time+15), tcScale: meta.tcScale, segDataStart: meta.segDataStart };
+    mkvIndexCache={key:cKey, index};
+    return index;
+  }
+
+  async function prepareFFmpegSource(engine, onStatus, forceCopy=false){
+    const currentKey=currentMediaKey();
+    if(ffInputCache.key===currentKey && ffInputCache.path && !(forceCopy && ffInputCache.mounted)){
+      return ffInputCache.path;
+    }
+    await clearFFmpegSource(engine);
+    if(rawLocalFile){
+      const ext=extFromName(rawLocalFile.name, 'mkv');
+      if(!forceCopy){
+        try{
+          onStatus?.('Mounting local file…');
+          try{ await engine.createDir('/mnt'); }catch{}
+          const ok=await engine.mount('WORKERFS',{blobs:[{name:'input.'+ext, data:rawLocalFile}]},'/mnt');
+          if(ok!==false){
+            ffInputCache={key:currentKey, path:'/mnt/input.'+ext, mounted:true};
+            return ffInputCache.path;
+          }
+        }catch{}
+      }
+      if(rawLocalFile.size>MAX_WASM_DOWNLOAD) throw new Error('File exceeds 1.2 GB browser memory limit.');
+      onStatus?.('Reading local file…');
+      const data=new Uint8Array(await rawLocalFile.arrayBuffer());
+      const path='input.'+ext;
+      await engine.writeFile(path, data);
+      ffInputCache={key:currentKey, path, mounted:false};
+      return path;
+    }
+    if(!rawMediaSource) throw new Error('No media source loaded.');
+    if(/\.m3u8(?:$|[?#])/i.test(rawMediaSource)) throw new Error('HLS playlists use the streaming player rather than single-file FFmpeg extraction.');
+
+    onStatus?.('Downloading media…');
+    let response=null;
+    const useProxy=proxyTried || (remoteProbeInfo.key===currentKey && remoteProbeInfo.needsProxy);
+    if(!useProxy){
+      try{
+        const r=await fetch(rawMediaSource,{headers:{Accept:'video/*,audio/*,*/*'}});
+        if(r.ok) response=r;
+      }catch{}
+    }
+    if(!response){
+      response=await fetch(proxyUrl(rawMediaSource),{headers:{Accept:'video/*,audio/*,*/*'}});
+    }
+    if(!response.ok) throw new Error('Could not download source ('+response.status+').');
+    const cl=Number(response.headers.get('content-length')||0);
+    if(cl>MAX_WASM_DOWNLOAD) throw new Error('This file is over 1.2 GB; full-file conversion cannot run in browser memory.');
+    const buf=await response.arrayBuffer();
+    if(buf.byteLength>MAX_WASM_DOWNLOAD) throw new Error('This file is over 1.2 GB; full-file conversion cannot run in browser memory.');
+    const ext=extFromName(rawMediaName||rawMediaSource, '') || extFromContentType(response.headers.get('content-type')) || 'bin';
+    const path='input.'+ext;
+    await engine.writeFile(path, new Uint8Array(buf));
+    ffInputCache={key:currentKey, path, mounted:false};
+    return path;
+  }
+
+  function parseProbeFallbackLogs(lines){
+    const videoStreams=[], audioStreams=[], subtitleStreams=[];
+    let aOrder=0, sOrder=0, vOrder=0;
+    for(const line of lines){
+      const m=line.match(/Stream #0:(\d+)(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^\n]+)/i);
+      if(!m) continue;
+      const idx=Number(m[1]), lang=(m[2]||'').trim(), kind=m[3].toLowerCase(), rest=m[4];
+      const codec=rest.split(/[,\s(]/)[0].toLowerCase();
+      if(kind==='video'){
+        if(!/\(attached pic\)/i.test(rest)) videoStreams.push({index:idx,streamOrder:vOrder++,codec_name:codec,pix_fmt:/10le|10be/i.test(rest)?'yuv420p10le':'yuv420p'});
+      }else if(kind==='audio'){
+        const ch=/\bmono\b/i.test(rest)?1:/\bstereo\b/i.test(rest)?2:/5\.1|7\.1/i.test(rest)?6:2;
+        audioStreams.push({index:idx,streamOrder:aOrder++,codec_name:codec,channels:ch,channel_layout:ch>2?'surround':ch===1?'mono':'stereo',tags:{language:lang}});
+      }else if(kind==='subtitle'){
+        subtitleStreams.push({index:idx,streamOrder:sOrder++,codec_name:codec,tags:{language:lang},isText:TEXT_SUB_CODECS.has(codec),isBitmap:BITMAP_SUB_CODECS.has(codec)});
+      }
+    }
+    return {format:{},videoStreams,audioStreams,subtitleStreams};
+  }
+
+  async function runFfprobeOnPath(engine, ffPath){
+    const stdoutLines=[], stderrLines=[];
+    const onLog=({type,message})=>{ if(type==='stdout') stdoutLines.push(message); else stderrLines.push(message); };
+    engine.on('log', onLog);
+    try{ await engine.ffprobe(['-v','quiet','-print_format','json','-show_format','-show_streams',ffPath]); }catch{}
+    finally{ engine.off('log', onLog); }
+    let parsed=null;
+    try{
+      const rawJson=stdoutLines.join('\n').trim();
+      if(rawJson) parsed=JSON.parse(rawJson);
+    }catch{}
+    if(parsed && Array.isArray(parsed.streams) && parsed.streams.length){
+      const videoStreams=[], audioStreams=[], subtitleStreams=[];
+      let vOrder=0, aOrder=0, sOrder=0;
+      for(const s of parsed.streams){
+        const codec=String(s.codec_name||'').toLowerCase();
+        if(s.codec_type==='video'){
+          if(s.disposition?.attached_pic) continue;
+          videoStreams.push({...s, codec_name:codec, streamOrder:vOrder++});
+        }else if(s.codec_type==='audio'){
+          audioStreams.push({...s, codec_name:codec, streamOrder:aOrder++});
+        }else if(s.codec_type==='subtitle'){
+          subtitleStreams.push({...s, codec_name:codec, streamOrder:sOrder++, isText:TEXT_SUB_CODECS.has(codec), isBitmap:BITMAP_SUB_CODECS.has(codec)});
+        }
+      }
+      return {format:parsed.format||{}, videoStreams, audioStreams, subtitleStreams};
+    }
+    const execLogs=[];
+    const onExecLog=({message})=>execLogs.push(message);
+    engine.on('log', onExecLog);
+    try{ await engine.exec(['-i', ffPath]); }catch{}
+    finally{ engine.off('log', onExecLog); }
+    return parseProbeFallbackLogs(execLogs);
+  }
+
+  async function probeMediaTracksUnlocked(engine, onStatus, prefetchedHead=null, prefetchedMkvIndex=undefined){
+    const currentKey=currentMediaKey();
+    if(ffProbeCache.key===currentKey && ffProbeCache.data) return ffProbeCache.data;
+
+    let out=null;
+    let totalSize=0;
+    let canRange=false;
+    let mkvIndex=prefetchedMkvIndex!==undefined ? prefetchedMkvIndex : null;
+
+    if(rawLocalFile){
+      totalSize=rawLocalFile.size;
+      canRange=true;
+      let ffPath=await prepareFFmpegSource(engine, onStatus);
+      onStatus?.('Inspecting media tracks…');
+      out=await runFfprobeOnPath(engine, ffPath);
+      if(!out.videoStreams.length && !out.audioStreams.length && !out.subtitleStreams.length && ffInputCache.mounted){
+        ffPath=await prepareFFmpegSource(engine, onStatus, true);
+        out=await runFfprobeOnPath(engine, ffPath);
+      }
+    } else {
+      if(!rawMediaSource) throw new Error('No media source loaded.');
+      if(/\.m3u8(?:$|[?#])/i.test(rawMediaSource)) throw new Error('HLS playlists expose tracks directly in hls.js.');
+      let head=prefetchedHead;
+      if(!head){
+        onStatus?.('Probing stream header (256 KB)…');
+        head=await readSourceRange(0, 262143);
+      }
+      totalSize=head.total || head.buf.length;
+      canRange=Boolean(head.acceptRanges);
+      const ext=extFromName(rawMediaName||rawMediaSource, '') || extFromContentType(head.headers?.get('content-type')) || 'bin';
+      remoteProbeInfo={key:currentKey, totalSize, acceptRanges:canRange, needsProxy:remoteProbeInfo.needsProxy, ext, headBuf:head.buf};
+
+      if(head.status===200 && totalSize<=FULL_DOWNLOAD_LIMIT){
+        await clearFFmpegSource(engine);
+        const path='input.'+ext;
+        await engine.writeFile(path, head.buf);
+        ffInputCache={key:currentKey, path, mounted:false};
+        onStatus?.('Inspecting media tracks…');
+        out=await runFfprobeOnPath(engine, path);
+      } else {
+        const probeBuf=mkvIndex?.headerBytes?.length ? mkvIndex.headerBytes : head.buf;
+        const probePath='probe-head.'+ext;
+        await engine.writeFile(probePath, probeBuf);
+        onStatus?.('Inspecting media tracks…');
+        try{ out=await runFfprobeOnPath(engine, probePath); }
+        finally{ try{ await engine.deleteFile(probePath); }catch{} }
+
+        if((!out.videoStreams.length && !out.audioStreams.length) && canRange && head.buf.length<2097152 && totalSize>head.buf.length){
+          onStatus?.('Expanding stream header probe (2 MB)…');
+          const bigHead=await readSourceRange(0, Math.min(totalSize-1, 2097151));
+          remoteProbeInfo={...remoteProbeInfo, headBuf:bigHead.buf};
+          const bigPath='probe-head-2m.'+ext;
+          await engine.writeFile(bigPath, bigHead.buf);
+          try{ out=await runFfprobeOnPath(engine, bigPath); }
+          finally{ try{ await engine.deleteFile(bigPath); }catch{} }
+        }
+
+        if((!out.videoStreams.length && !out.audioStreams.length) && canRange && totalSize>2097152){
+          onStatus?.('Checking end-of-file metadata…');
+          const tailStart=Math.max(0, totalSize-4194304);
+          const tail=await readSourceRange(tailStart, totalSize-1);
+          const tailPath='probe-tail.'+ext;
+          await engine.writeFile(tailPath, tail.buf);
+          try{ out=await runFfprobeOnPath(engine, tailPath); }
+          finally{ try{ await engine.deleteFile(tailPath); }catch{} }
+        }
+      }
+    }
+
+    const isLarge = totalSize > FULL_DOWNLOAD_LIMIT;
+    if(prefetchedMkvIndex===undefined && isLarge && canRange && /matroska|webm/i.test(out?.format?.format_name||extFromName(rawMediaName||rawMediaSource,''))){
+      mkvIndex=await parseMkvRangeIndex(onStatus, prefetchedHead).catch(()=>null);
+    }
+
+    const result={ ...(out||{format:{},videoStreams:[],audioStreams:[],subtitleStreams:[]}), totalSize, canRange, isLarge, mkvIndex };
+    if(totalSize>0) mediaTotalBytes=totalSize;
+    mediaMetaSettled=true;
+    if(!result.videoStreams.length && result.audioStreams.length) mediaProbeKind='audio';
+    else if(result.videoStreams.length) mediaProbeKind='video';
+    updateMediaMetaUI();
+    ffProbeCache={key:currentKey, data:result};
+    return result;
+  }
+
+  function destroyHls(){ if(hls){ try{hls.destroy();}catch{} hls=null; } hlsProxy=false; }
+  function makeHls(u){
+    const useProxy = hlsProxy;
+    if(window.Hls && Hls.isSupported()){
+      const cfg={enableWorker:true,lowLatencyMode:false,backBufferLength:90};
+      if(useProxy){ cfg.xhrSetup=(xhr,url)=>{ xhr.open('GET','/api/proxy?url='+encodeURIComponent(url),true); }; }
+      hls=new Hls(cfg); hls.loadSource(u); hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED,()=>{ setLoading(false); qualityLevels=hls.levels||[]; $('qualityValue').textContent=qualityLevels.length?'Auto':'Auto'; refreshAudioTracks(); refreshSubtitleTracks(); });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,()=>refreshAudioTracks());
+      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED,()=>refreshAudioTracks());
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>refreshSubtitleTracks());
+      hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH,()=>refreshSubtitleTracks());
+      hls.on(Hls.Events.ERROR,(_,d)=>{
+        if(!d.fatal)return;
+        if(!hlsProxy && !proxyTried){
+          proxyTried=true; hlsProxy=true; destroyHls(); toast('Direct HLS failed — trying streaming proxy'); setLoading(true); makeHls(source); return;
+        }
+        if(d.type===Hls.ErrorTypes.NETWORK_ERROR){ try{hls.startLoad();}catch{} }
+        else if(d.type===Hls.ErrorTypes.MEDIA_ERROR){ try{hls.recoverMediaError();}catch{} }
+        else fail('HLS playback failed',d.details||'The stream could not be loaded.');
+      });
+      return true;
+    }
+    if(v.canPlayType('application/vnd.apple.mpegurl')) { v.src=useProxy?proxyUrl(u):u; return true; }
+    return false;
+  }
+
+  function closePanels(except){['zoomPanel','settingsPanel','subsPanel','audioPanel','chaptersPanel'].forEach(id=>{if(id!==except)$(id).classList.add('hidden');});}
+
+  function streamLabel(s, fallbackPrefix){
+    const title=s.tags?.title||s.tags?.TITLE||'';
+    const lang=s.tags?.language||s.tags?.LANGUAGE||'';
+    const parts=[];
+    parts.push(title || (lang ? lang.toUpperCase() : (fallbackPrefix+' '+(s.streamOrder+1))));
+    if(title && lang && !title.toLowerCase().includes(lang.toLowerCase())) parts.push(lang.toUpperCase());
+    return parts.join(' · ');
+  }
+
+  function stopRangeAudioSession(){
+    if(!rangeAudioSession) return;
+    rangeAudioSession.aborted=true;
+    try{ rangeAudioSession.abortController?.abort(); }catch{}
+    try{ rangeAudioSession.nextAbortController?.abort(); }catch{}
+    if(rangeAudioSession.onCanPlay){
+      try{ extAudio.removeEventListener('canplay', rangeAudioSession.onCanPlay); }catch{}
+    }
+    try{ if(rangeAudioSession.ms?.readyState==='open') rangeAudioSession.ms.endOfStream(); }catch{}
+    if(rangeAudioSession.msUrl){ try{ URL.revokeObjectURL(rangeAudioSession.msUrl); }catch{} }
+    rangeAudioSession=null;
+    extAudioChunkOffset=null;
+  }
+
+  function stopRangeSubSession(){
+    if(!rangeSubSession) return;
+    rangeSubSession.aborted=true;
+    try{ rangeSubSession.abortController?.abort(); }catch{}
+    rangeSubSession=null;
+  }
+
+  function setDefaultAudio(){
+    stopRangeAudioSession();
+    activeAudio={kind:'default',index:-1};
+    applyAudioOutput();
+    refreshAudioTracks();
+    toast('Audio: Default track');
+  }
+
+  function activateExternalAudio(idx){
+    const item=extAudioSources[idx];
+    if(!item) return;
+    stopRangeAudioSession();
+    activeAudio={kind:'ext',index:idx};
+    extAudio.pause();
+    extAudio.src=item.url;
+    extAudio.load();
+    applyAudioOutput();
+    syncExternalAudio(true);
+    refreshAudioTracks();
+    toast('Audio: '+item.label);
+  }
+
+  function pickMkvWindow(cues, targetTime, targetSec=14, maxBytes=12*1024*1024, startIndex=null){
+    let a=startIndex!==null?startIndex:0;
+    if(startIndex===null){
+      for(let i=0;i<cues.length;i++){
+        if(cues[i].time<=Math.max(0,targetTime-0.5)) a=i;
+        else break;
+      }
+    }
+    let b=a+1;
+    while(b<cues.length){
+      const dt=cues[b].time-cues[a].time;
+      const db=cues[b].clusterOffset-cues[a].clusterOffset;
+      if(b>a+1 && (dt>=targetSec || db>=maxBytes)) break;
+      if(dt>=targetSec*2 || db>=maxBytes*1.5) break;
+      b++;
+    }
+    return { a, b };
+  }
+
+  function appendBufferAsync(sb, data, tsOffset){
+    return new Promise((resolve, reject)=>{
+      const go=()=>{
+        const onEnd=()=>{ cleanup(); resolve(); };
+        const onErr=e=>{ cleanup(); reject(e||new Error('SourceBuffer error')); };
+        const cleanup=()=>{ sb.removeEventListener('updateend', onEnd); sb.removeEventListener('error', onErr); };
+        sb.addEventListener('updateend', onEnd);
+        sb.addEventListener('error', onErr);
+        try{
+          if(tsOffset!==null && tsOffset!==undefined) sb.timestampOffset=tsOffset;
+          sb.appendBuffer(data);
+        }catch(e){ cleanup(); reject(e); }
+      };
+      if(!sb.updating) go();
+      else sb.addEventListener('updateend', go, { once: true });
+    });
+  }
+
+  function removeBufferAsync(sb, start, end){
+    if(end<=start) return Promise.resolve();
+    return new Promise(resolve=>{
+      const go=()=>{
+        const done=()=>{ sb.removeEventListener('updateend',done); sb.removeEventListener('error',done); resolve(); };
+        sb.addEventListener('updateend',done); sb.addEventListener('error',done);
+        try{ sb.remove(start, end); }catch{ done(); }
+      };
+      if(!sb.updating) go();
+      else sb.addEventListener('updateend', go, { once: true });
+    });
+  }
+
+  async function extractRangeSliceSubs(engine, slicePath, sliceEpoch){
+    if(!rangeSubSession || rangeSubSession.aborted) return;
+    const subStream=rangeSubSession.stream;
+    const outName='range-sub.vtt';
+    try{
+      const rc=await engine.exec(['-i',slicePath,'-map','0:'+subStream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
+      if(rc===0 && (!rangeSubSession || !rangeSubSession.aborted)){
+        const bytes=await engine.readFile(outName);
+        const vtt=new TextDecoder('utf-8').decode(bytes).replace(/\\h/g,' ');
+        ingestVttIntoTrack(rangeSubSession.trackEntry, vtt);
+      }
+    }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
+  }
+
+  async function startMkvRangeAudio(stream, mkvIndex, prefetchedFirstChunk=null){
+    stopRangeAudioSession();
+    const MSE=window.MediaSource || window.ManagedMediaSource;
+    const canMse=Boolean(MSE && MSE.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'));
+    const statusEl=$('audioScanStatus');
+
+    const label=streamLabel(stream,'Track')+' ('+(stream.codec_name||'audio').toUpperCase()+')';
+    let idx=extAudioSources.findIndex(x=>x.embeddedIndex===stream.index && x.isRangeStream);
+    if(idx<0){
+      idx=extAudioSources.length;
+      extAudioSources.push({label, url:'', isRangeStream:true, embeddedIndex:stream.index});
+    }
+    activeAudio={kind:'ext',index:idx};
+    refreshAudioTracks();
+
+    const session={
+      aborted:false,
+      epoch:1,
+      stream,
+      mkvIndex,
+      canMse,
+      ms:null,
+      msUrl:'',
+      sb:null,
+      nextCueIdx:0,
+      pumping:false,
+      abortController:null,
+      nextAbortController:null,
+      prefetched:null,
+      onCanPlay:null,
+      loadedRanges:[],
+      pump:null
+    };
+    rangeAudioSession=session;
+
+    session.onCanPlay=()=>{
+      if(session.aborted || rangeAudioSession!==session) return;
+      if(!v.paused && extAudio.paused) syncExternalAudio(true);
+    };
+    extAudio.addEventListener('canplay', session.onCanPlay);
+
+    if(canMse){
+      const ms=new MSE();
+      session.ms=ms;
+      session.msUrl=URL.createObjectURL(ms);
+      if(window.ManagedMediaSource && ms instanceof window.ManagedMediaSource) extAudio.disableRemotePlayback=true;
+      extAudio.pause();
+      extAudio.src=session.msUrl;
+      applyAudioOutput();
+      await new Promise((resolve, reject)=>{
+        ms.addEventListener('sourceopen',()=>{
+          try{
+            ms.duration=mkvIndex.duration || (mkvIndex.cues[mkvIndex.cues.length-1].time+15);
+            session.sb=ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+            session.sb.mode='segments';
+            resolve();
+          }catch(e){ reject(e); }
+        }, {once:true});
+        setTimeout(()=>reject(new Error('MediaSource timeout')), 5000);
+      });
+    } else {
+      applyAudioOutput();
+    }
+
+    const { cues, headerBytes, total } = mkvIndex;
+    const isCopyAac=(stream.codec_name==='aac' && Number(stream.channels||2)<=2);
+    const getStartTarget=()=>{
+      const cur=v.currentTime||0;
+      if(cur>=0.5) return cur;
+      try{
+        const saved=Number(localStorage.getItem(key));
+        if(saved>5 && saved<(mkvIndex.duration||Infinity)-10) return saved;
+      }catch{}
+      return cur;
+    };
+    const seekToCue=t=>{
+      const win=pickMkvWindow(cues, t, 3.5, 2.5*1024*1024);
+      session.nextCueIdx=win.a;
+    };
+    seekToCue(getStartTarget());
+    if(prefetchedFirstChunk && prefetchedFirstChunk.startIdx===session.nextCueIdx){
+      session.prefetched=prefetchedFirstChunk;
+    } else if(prefetchedFirstChunk?.ac){
+      try{ prefetchedFirstChunk.ac.abort(); }catch{}
+    }
+
+    const clearPrefetch=()=>{
+      if(session.nextAbortController){
+        try{ session.nextAbortController.abort(); }catch{}
+        session.nextAbortController=null;
+      }
+      session.prefetched=null;
+    };
+
+    const startPrefetch=(startIdx, epoch)=>{
+      if(!session.canMse || startIdx>=cues.length || session.aborted || session.epoch!==epoch) return;
+      if(session.prefetched && session.prefetched.startIdx===startIdx) return;
+      clearPrefetch();
+      const win=pickMkvWindow(cues, 0, 10, 8*1024*1024, startIdx);
+      const endIdx=Math.max(startIdx+1, win.b);
+      const startOff=cues[startIdx].clusterOffset;
+      const endOff=endIdx<cues.length ? cues[endIdx].clusterOffset-1 : total-1;
+      const ac=new AbortController();
+      session.nextAbortController=ac;
+      const promise=readSourceRange(startOff, endOff, ac.signal).then(r=>r.buf);
+      promise.catch(()=>{});
+      session.prefetched={ startIdx, endIdx, startOff, endOff, epoch, ac, promise };
+    };
+
+    const pump=async()=>{
+      if(session.aborted || session.pumping || rangeAudioSession!==session) return;
+      session.pumping=true;
+      try{
+        while(!session.aborted && rangeAudioSession===session){
+          const curT=v.currentTime||0;
+          let needImmediate=false;
+          if(session.canMse){
+            let bufEnd=curT;
+            try{
+              for(let i=0;i<extAudio.buffered.length;i++){
+                if(curT>=extAudio.buffered.start(i)-1 && curT<=extAudio.buffered.end(i)+0.5){
+                  bufEnd=Math.max(bufEnd, extAudio.buffered.end(i));
+                }
+              }
+            }catch{}
+            const ahead=bufEnd-curT;
+            needImmediate=!isTimeInBuffered(extAudio, curT, 0.35);
+            if(!needImmediate && (ahead>=24 || (v.paused && ahead>=10))) break;
+            if(!needImmediate && session.nextCueIdx>=cues.length) break;
+          } else {
+            if(extAudioChunkOffset!==null && isTimeInBuffered(extAudio, curT-extAudioChunkOffset) && curT-extAudioChunkOffset<((extAudio.duration||0)-0.5)) break;
+            needImmediate=true;
+          }
+
+          if(session.nextCueIdx>=cues.length) break;
+          const epochAtStart=session.epoch;
+          let startIdx=session.nextCueIdx;
+          let endIdx, startOff, endOff, clusterBuf;
+
+          if(session.prefetched && session.prefetched.startIdx===startIdx && session.prefetched.epoch===epochAtStart){
+            const pf=session.prefetched;
+            session.prefetched=null;
+            session.nextAbortController=null;
+            endIdx=pf.endIdx; startOff=pf.startOff; endOff=pf.endOff;
+            if(statusEl) statusEl.textContent=`Syncing audio at ${fmt(cues[startIdx].time)} (${((endOff-startOff+1)/1048576).toFixed(1)} MB)…`;
+            try{
+              clusterBuf=await pf.promise;
+            }catch(e){
+              if(session.aborted || session.epoch!==epochAtStart) continue;
+              if(e?.name==='AbortError') continue;
+              session.abortController=new AbortController();
+              clusterBuf=(await readSourceRange(startOff, endOff, session.abortController.signal)).buf;
+            }
+          } else {
+            clearPrefetch();
+            const targetSec=needImmediate ? (session.canMse ? 3.5 : 14) : 10;
+            const maxBytes=needImmediate ? (session.canMse ? 2.5*1024*1024 : 8*1024*1024) : 8*1024*1024;
+            const win=pickMkvWindow(cues, 0, targetSec, maxBytes, startIdx);
+            endIdx=Math.max(startIdx+1, win.b);
+            startOff=cues[startIdx].clusterOffset;
+            endOff=endIdx<cues.length ? cues[endIdx].clusterOffset-1 : total-1;
+            if(statusEl) statusEl.textContent=`Streaming audio at ${fmt(cues[startIdx].time)} (${((endOff-startOff+1)/1048576).toFixed(1)} MB)…`;
+            session.abortController=new AbortController();
+            clusterBuf=(await readSourceRange(startOff, endOff, session.abortController.signal)).buf;
+          }
+
+          if(session.aborted || session.epoch!==epochAtStart) continue;
+
+          // Overlap downloading the next chunk while FFmpeg WASM transcodes this chunk.
+          if(session.canMse && endIdx<cues.length){
+            startPrefetch(endIdx, epochAtStart);
+          }
+
+          const inPts0=parseMkvClusterTimestamp(clusterBuf, mkvIndex.tcScale, cues[startIdx].time);
+          const sliceMkv=new Uint8Array(headerBytes.length+clusterBuf.length);
+          sliceMkv.set(headerBytes, 0);
+          sliceMkv.set(clusterBuf, headerBytes.length);
+
+          const chunkRes=await withFFmpegLock(async()=>{
+            if(session.aborted || session.epoch!==epochAtStart) return null;
+            const engine=await ensureFFmpeg();
+            await engine.writeFile('range-slice.mkv', sliceMkv);
+            try{
+              const outName=session.canMse?'range-aud.mp4':'range-aud-blob.m4a';
+              const codecArgs=isCopyAac ? ['-c:a','copy'] : ['-c:a','aac','-b:a','128k','-ac','2'];
+              const muxFlags=session.canMse ? 'frag_keyframe+empty_moov+default_base_moof' : '+faststart';
+              const args=['-probesize','131072','-analyzeduration','200000','-i','range-slice.mkv','-vn','-sn','-dn','-map','0:'+stream.index,...codecArgs,'-f','mp4','-movflags',muxFlags,outName];
+              const rc=await engine.exec(args);
+              if(rc!==0) throw new Error('Audio slice transcode failed');
+              const audBytes=await engine.readFile(outName);
+              try{ await engine.deleteFile(outName); }catch{}
+
+              if(rangeSubSession && !rangeSubSession.aborted && !needImmediate){
+                await extractRangeSliceSubs(engine, 'range-slice.mkv', epochAtStart);
+              }
+              return { audBytes, inPts0 };
+            }finally{
+              try{ await engine.deleteFile('range-slice.mkv'); }catch{}
+            }
+          });
+
+          if(!chunkRes || session.aborted || session.epoch!==epochAtStart) continue;
+
+          if(session.canMse && session.sb){
+            const nowT=v.currentTime||0;
+            if(nowT>90){
+              try{
+                for(let i=0;i<extAudio.buffered.length;i++){
+                  if(extAudio.buffered.start(i)<nowT-90){
+                    await removeBufferAsync(session.sb, extAudio.buffered.start(i), Math.min(extAudio.buffered.end(i), nowT-60));
+                    break;
+                  }
+                }
+              }catch{}
+            }
+            try{
+              await appendBufferAsync(session.sb, chunkRes.audBytes, chunkRes.inPts0);
+            }catch(err){
+              if(err?.name==='QuotaExceededError'){
+                await removeBufferAsync(session.sb, 0, Math.max(0, nowT-15));
+                await appendBufferAsync(session.sb, chunkRes.audBytes, chunkRes.inPts0);
+              } else throw err;
+            }
+            const afterT=v.currentTime||0;
+            if(needImmediate && !isTimeInBuffered(extAudio, afterT, 0.35)){
+              const jumpWin=pickMkvWindow(cues, afterT, 3.5, 2.5*1024*1024);
+              if(jumpWin.a>endIdx){
+                clearPrefetch();
+                session.nextCueIdx=jumpWin.a;
+                continue;
+              }
+            }
+            session.nextCueIdx=endIdx;
+            if(statusEl) statusEl.textContent=`Audio ready (${fmt(chunkRes.inPts0)}–${fmt(endIdx<cues.length?cues[endIdx].time:mkvIndex.duration)})`;
+            syncExternalAudio(needImmediate || Math.abs((extAudio.currentTime||0)-afterT)>0.3);
+          } else {
+            const url=URL.createObjectURL(new Blob([chunkRes.audBytes.buffer],{type:'audio/mp4'}));
+            audioObjectUrls.push(url);
+            extAudioChunkOffset=chunkRes.inPts0;
+            extAudio.src=url;
+            extAudio.load();
+            session.nextCueIdx=endIdx;
+            if(statusEl) statusEl.textContent=`Audio ready (${fmt(chunkRes.inPts0)})`;
+            syncExternalAudio(true);
+            break;
+          }
+        }
+      }catch(e){
+        if(e?.name!=='AbortError' && !session.aborted){
+          if(statusEl) statusEl.textContent='Audio stream error: '+(e?.message||'error');
+        }
+      }finally{
+        session.pumping=false;
+      }
+    };
+
+    session.pump=pump;
+    toast('Streaming audio: '+label);
+    pump();
+  }
+
+  function onMkvRangeSeek(){
+    const t=v.currentTime||0;
+    if(rangeAudioSession && !rangeAudioSession.aborted){
+      if(!isTimeInBuffered(extAudio, t)){
+        rangeAudioSession.epoch++;
+        try{ rangeAudioSession.abortController?.abort(); }catch{}
+        try{ rangeAudioSession.nextAbortController?.abort(); }catch{}
+        rangeAudioSession.prefetched=null;
+        const win=pickMkvWindow(rangeAudioSession.mkvIndex.cues, t, 3.5, 2.5*1024*1024);
+        rangeAudioSession.nextCueIdx=win.a;
+        rangeAudioSession.pump?.();
+      } else {
+        rangeAudioSession.pump?.();
+      }
+    }
+    if(rangeSubSession && !rangeSubSession.aborted){
+      rangeSubSession.checkAndLoad(t);
+    }
+  }
+
+  function ingestVttIntoTrack(trackEntry, vttText){
+    if(!trackEntry?.track || typeof VTTCue==='undefined') return;
+    const normText=subtitleToVtt(vttText, 'chunk.vtt');
+    const blocks=normText.replace(/^WEBVTT[^\n]*\n+/i,'').trim().split(/\n\s*\n+/);
+    let added=0;
+    for(const block of blocks){
+      const lines=block.split('\n');
+      const tm=lines[0]?.match(/^\s*(\d{1,2}:(?:\d{2}:)?\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:(?:\d{2}:)?\d{2}[,.]\d{1,3})/);
+      if(!tm) continue;
+      const startStr=padVttTimestamp(tm[1]), endStr=padVttTimestamp(tm[2]);
+      if(!startStr || !endStr) continue;
+      const start=vttTimeToSeconds(startStr), end=vttTimeToSeconds(endStr);
+      const body=lines.slice(1).join('\n').trim();
+      if(!body || end<=start) continue;
+      const key=`${start.toFixed(2)}|${end.toFixed(2)}|${body}`;
+      if(trackEntry.cueKeys.has(key)) continue;
+      trackEntry.cueKeys.add(key);
+      try{ trackEntry.track.addCue(new VTTCue(start, end, body)); added++; }catch{}
+    }
+    if(added>0) renderActiveSubtitleCue();
+  }
+
+  async function startMkvRangeSubtitles(stream, mkvIndex){
+    stopRangeSubSession();
+    const lbl=streamLabel(stream,'Subtitle');
+    const srclang=(stream.tags?.language||'en').replace(/[^a-z]/gi,'').slice(0,2).toLowerCase()||'en';
+    let entry=subtitleTracks.find(t=>t.embeddedIndex===stream.index && t.isAddedTextTrack);
+    if(!entry){
+      const tt=v.addTextTrack('subtitles', lbl, srclang);
+      entry={label:lbl, track:tt, el:null, isAddedTextTrack:true, cueKeys:new Set(), embeddedIndex:stream.index, source:'FFmpeg stream'};
+      tt.addEventListener('cuechange',()=>renderActiveSubtitleCue());
+      subtitleTracks.push(entry);
+    }
+    stream.extracted=true;
+    const idx=subtitleTracks.indexOf(entry);
+    setSubtitle('ext', idx);
+
+    const statusEl=$('subScanStatus');
+    const session={
+      aborted:false,
+      stream,
+      mkvIndex,
+      trackEntry:entry,
+      coveredRanges:[],
+      loading:false,
+      abortController:null,
+      checkAndLoad:null
+    };
+    rangeSubSession=session;
+
+    const isCovered=t=>session.coveredRanges.some(r=>t>=r.start && (t<=r.end-12 || r.end>=mkvIndex.duration-1));
+    const loadWindow=async(targetT)=>{
+      if(session.aborted || session.loading || rangeSubSession!==session) return;
+      if(isCovered(targetT)) return;
+      session.loading=true;
+      try{
+        const { cues, headerBytes, total }=mkvIndex;
+        const win=pickMkvWindow(cues, Math.max(0, targetT-4), 42, 16*1024*1024);
+        const startOff=cues[win.a].clusterOffset;
+        const endOff=win.b<cues.length ? cues[win.b].clusterOffset-1 : total-1;
+        const winStart=cues[win.a].time;
+        const winEnd=win.b<cues.length ? cues[win.b].time : mkvIndex.duration;
+
+        if(statusEl) statusEl.textContent=`Loading subtitles (${fmt(winStart)}–${fmt(winEnd)})…`;
+        session.abortController=new AbortController();
+        const { buf: clusterBuf }=await readSourceRange(startOff, endOff, session.abortController.signal);
+        if(session.aborted) return;
+
+        const sliceMkv=new Uint8Array(headerBytes.length+clusterBuf.length);
+        sliceMkv.set(headerBytes, 0);
+        sliceMkv.set(clusterBuf, headerBytes.length);
+
+        const vtt=await withFFmpegLock(async()=>{
+          if(session.aborted) return '';
+          const engine=await ensureFFmpeg();
+          await engine.writeFile('range-sub-slice.mkv', sliceMkv);
+          try{
+            const outName='range-sub-only.vtt';
+            const rc=await engine.exec(['-i','range-sub-slice.mkv','-map','0:'+stream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
+            if(rc!==0) return '';
+            const data=await engine.readFile(outName);
+            try{ await engine.deleteFile(outName); }catch{}
+            return new TextDecoder('utf-8').decode(data).replace(/\\h/g,' ');
+          }finally{
+            try{ await engine.deleteFile('range-sub-slice.mkv'); }catch{}
+          }
+        });
+        if(vtt && !session.aborted){
+          ingestVttIntoTrack(entry, vtt);
+          session.coveredRanges.push({start:winStart, end:winEnd});
+          if(statusEl) statusEl.textContent=`Subtitles ready (${fmt(winStart)}–${fmt(winEnd)})`;
+        }
+      }catch(e){
+        if(e?.name!=='AbortError' && !session.aborted && statusEl){
+          statusEl.textContent='Subtitle chunk failed: '+(e?.message||'error');
+        }
+      }finally{
+        session.loading=false;
+      }
+    };
+
+    session.checkAndLoad=t=>{
+      if(!rangeAudioSession || !isTimeInBuffered(extAudio, t+5)) loadWindow(t);
+    };
+    loadWindow(v.currentTime||0);
+  }
+
+  async function transcodeAudioBytesToM4a(engine, bytes, inputExtName, onStatus){
+    const inName='extaud.'+(inputExtName||'bin');
+    const outName='extaud-out.m4a';
+    const mp3Name='extaud-out.mp3';
+    await engine.writeFile(inName, bytes);
+    onStatus?.('Converting audio track…');
+    try{
+      const rc=await engine.exec(['-i',inName,'-vn','-sn','-dn','-map','0:a:0','-c:a','aac','-b:a','192k','-ac','2','-f','mp4','-movflags','+faststart',outName]);
+      if(rc===0){
+        const out=await engine.readFile(outName);
+        const url=URL.createObjectURL(new Blob([out.buffer],{type:'audio/mp4'}));
+        audioObjectUrls.push(url);
+        return url;
+      }
+    }finally{
+      try{ await engine.deleteFile(inName); }catch{}
+      try{ await engine.deleteFile(outName); }catch{}
+    }
+    await engine.writeFile(inName, bytes);
+    try{
+      const rc2=await engine.exec(['-i',inName,'-vn','-sn','-dn','-map','0:a:0','-c:a','libmp3lame','-b:a','192k','-ac','2',mp3Name]);
+      if(rc2!==0) throw new Error('FFmpeg could not convert this audio stream.');
+      const out2=await engine.readFile(mp3Name);
+      const url=URL.createObjectURL(new Blob([out2.buffer],{type:'audio/mpeg'}));
+      audioObjectUrls.push(url);
+      return url;
+    }finally{
+      try{ await engine.deleteFile(inName); }catch{}
+      try{ await engine.deleteFile(mp3Name); }catch{}
+    }
+  }
+
+  async function addExternalAudioFile(file){
+    if(!file) return;
+    const label=file.name.replace(/\.[^.]+$/,'')||'External audio';
+    const blobUrl=URL.createObjectURL(file);
+    audioObjectUrls.push(blobUrl);
+    const idx=extAudioSources.length;
+    extAudioSources.push({label, url:blobUrl, file, rawUrl:'', proxyUsed:false, transcoded:false});
+    activateExternalAudio(idx);
+  }
+
+  async function addExternalAudioUrl(raw){
+    const u=normalize(raw);
+    if(!u){ toast('Enter a valid audio URL'); return; }
+    const label=fileName(u).replace(/\.[^.]+$/,'')||'External audio';
+    const idx=extAudioSources.length;
+    extAudioSources.push({label, url:u, file:null, rawUrl:u, proxyUsed:false, transcoded:false});
+    activateExternalAudio(idx);
+  }
+
+  extAudio.addEventListener('loadedmetadata',()=>syncExternalAudio(true));
+  extAudio.addEventListener('canplay',()=>syncExternalAudio(false));
+  extAudio.addEventListener('error',async()=>{
+    if(activeAudio.kind!=='ext') return;
+    const item=extAudioSources[activeAudio.index];
+    if(!item || item.isRangeStream) return;
+    if(item.rawUrl && !item.proxyUsed){
+      item.proxyUsed=true;
+      item.url=proxyUrl(item.rawUrl);
+      extAudio.src=item.url;
+      extAudio.load();
+      toast('Retrying audio through proxy…');
+      return;
+    }
+    if(item.transcoded) { toast('External audio could not be decoded'); return; }
+    item.transcoded=true;
+    const statusEl=$('audioScanStatus');
+    try{
+      if(statusEl) statusEl.textContent='Unsupported audio codec — converting with FFmpeg…';
+      toast('Converting audio with FFmpeg…');
+      const url=await withFFmpegLock(async()=>{
+        const engine=await ensureFFmpeg(msg=>{ if(statusEl) statusEl.textContent=msg; });
+        let bytes, ext;
+        if(item.file){
+          ext=extFromName(item.file.name,'bin');
+          bytes=new Uint8Array(await item.file.arrayBuffer());
+        }else{
+          const r=await fetch(proxyUrl(item.rawUrl));
+          if(!r.ok) throw new Error('Audio download failed ('+r.status+')');
+          ext=extFromName(item.rawUrl,'')||extFromContentType(r.headers.get('content-type'))||'bin';
+          bytes=new Uint8Array(await r.arrayBuffer());
+        }
+        return await transcodeAudioBytesToM4a(engine, bytes, ext, msg=>{ if(statusEl) statusEl.textContent=msg; });
+      });
+      item.url=url;
+      extAudio.src=url;
+      extAudio.load();
+      syncExternalAudio(true);
+      if(statusEl) statusEl.textContent='Audio converted & synced.';
+      toast('External audio ready');
+    }catch(e){
+      if(statusEl) statusEl.textContent='Audio conversion failed: '+(e?.message||'error');
+      toast('External audio failed');
+    }
+  });
+
+  async function extractAndPlayEmbeddedAudio(stream, prefetchedFirstChunk=null){
+    const cached=extractedAudioCache.get(stream.index);
+    if(cached!==undefined){ activateExternalAudio(cached); return; }
+
+    const probe=ffProbeCache.data;
+    if(probe?.isLarge && probe.mkvIndex){
+      await startMkvRangeAudio(stream, probe.mkvIndex, prefetchedFirstChunk);
+      return;
+    }
+    if(probe?.isLarge){
+      toast('Large non-MKV/unindexed remote file cannot be downloaded into memory');
+      if($('audioScanStatus')) $('audioScanStatus').textContent='File is too large ('+Math.round((probe.totalSize||0)/1048576)+' MB) without MKV Cues seek index.';
+      return;
+    }
+
+    const statusEl=$('audioScanStatus');
+    try{
+      const result=await withFFmpegLock(async()=>{
+        const engine=await ensureFFmpeg(msg=>{ if(statusEl) statusEl.textContent=msg; });
+        const ffPath=await prepareFFmpegSource(engine, msg=>{ if(statusEl) statusEl.textContent=msg; });
+        if(statusEl) statusEl.textContent='Extracting audio track '+(stream.streamOrder+1)+'…';
+
+        const codec=stream.codec_name||'';
+        const ch=Number(stream.channels||2);
+        let blobUrl=null;
+
+        if(codec==='aac' && ch<=2){
+          const outName='emb-aud-'+stream.index+'.m4a';
+          try{
+            const rc=await engine.exec(['-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','copy','-f','mp4','-movflags','+faststart',outName]);
+            if(rc===0){
+              const data=await engine.readFile(outName);
+              blobUrl=URL.createObjectURL(new Blob([data.buffer],{type:'audio/mp4'}));
+            }
+          }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
+        } else if(codec==='mp3'){
+          const outName='emb-aud-'+stream.index+'.mp3';
+          try{
+            const rc=await engine.exec(['-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','copy','-f','mp3',outName]);
+            if(rc===0){
+              const data=await engine.readFile(outName);
+              blobUrl=URL.createObjectURL(new Blob([data.buffer],{type:'audio/mpeg'}));
+            }
+          }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
+        }
+
+        if(!blobUrl){
+          if(statusEl) statusEl.textContent='Transcoding audio track '+(stream.streamOrder+1)+' to AAC…';
+          const outName='emb-aud-'+stream.index+'.m4a';
+          try{
+            const rc=await engine.exec(['-probesize','131072','-analyzeduration','200000','-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','aac','-b:a','128k','-ac','2','-f','mp4','-movflags','+faststart',outName]);
+            if(rc===0){
+              const data=await engine.readFile(outName);
+              blobUrl=URL.createObjectURL(new Blob([data.buffer],{type:'audio/mp4'}));
+            }
+          }finally{ try{ await engine.deleteFile(outName); }catch{} }
+        }
+        if(!blobUrl){
+          const outName='emb-aud-'+stream.index+'.mp3';
+          try{
+            const rc=await engine.exec(['-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','libmp3lame','-b:a','192k','-ac','2',outName]);
+            if(rc!==0) throw new Error('Audio extraction failed');
+            const data=await engine.readFile(outName);
+            blobUrl=URL.createObjectURL(new Blob([data.buffer],{type:'audio/mpeg'}));
+          }finally{ try{ await engine.deleteFile(outName); }catch{} }
+        }
+        return blobUrl;
+      });
+      audioObjectUrls.push(result);
+      const label=streamLabel(stream,'Track')+' ('+(stream.codec_name||'audio').toUpperCase()+')';
+      const idx=extAudioSources.length;
+      extAudioSources.push({label, url:result, file:null, rawUrl:'', proxyUsed:false, transcoded:true, embeddedIndex:stream.index});
+      extractedAudioCache.set(stream.index, idx);
+      if(statusEl) statusEl.textContent='Loaded: '+label;
+      activateExternalAudio(idx);
+    }catch(e){
+      if(statusEl) statusEl.textContent='Failed: '+(e?.message||'error');
+      toast('Audio extraction failed');
+    }
+  }
+
+  function refreshAudioTracks(){
+    const box=$('audioList'); box.innerHTML=''; let count=0;
+    const hasExt=extAudioSources.length>0;
+    if(hasExt){
+      const def=document.createElement('button');
+      def.className='menu-choice'+(activeAudio.kind==='default'?' active':'');
+      def.innerHTML='Default video audio <small>built-in</small>';
+      def.onclick=()=>setDefaultAudio();
+      box.appendChild(def);
+      count++;
+    }
+    if(hls && hls.audioTracks?.length){
+      audioTracks=hls.audioTracks;
+      audioTracks.forEach((a,i)=>{
+        const b=document.createElement('button');
+        b.className='menu-choice'+((activeAudio.kind!=='ext' && i===hls.audioTrack)?' active':'');
+        b.innerHTML=escapeHtml(a.name||a.lang||('Track '+(i+1)))+' <small>'+escapeHtml(a.lang||'HLS')+'</small>';
+        b.onclick=()=>{
+          stopRangeAudioSession();
+          activeAudio={kind:'hls',index:i};
+          applyAudioOutput();
+          hls.audioTrack=i;
+          refreshAudioTracks();
+          toast('Audio: '+(a.name||a.lang||('Track '+(i+1))));
+        };
+        box.appendChild(b); count++;
+      });
+    }
+    try{
+      const tracks=v.audioTracks;
+      if(tracks && tracks.length){
+        Array.from(tracks).forEach((a,i)=>{
+          const b=document.createElement('button');
+          b.className='menu-choice'+((activeAudio.kind!=='ext' && a.enabled)?' active':'');
+          b.innerHTML=escapeHtml(a.label||a.language||('Audio track '+(i+1)))+' <small>'+escapeHtml(a.language||'native')+'</small>';
+          b.onclick=()=>{
+            stopRangeAudioSession();
+            activeAudio={kind:'native',index:i};
+            Array.from(tracks).forEach((t,n)=>t.enabled=n===i);
+            applyAudioOutput();
+            refreshAudioTracks();
+            toast('Audio: '+(a.label||a.language||('Track '+(i+1))));
+          };
+          box.appendChild(b); count++;
+        });
+      }
+    }catch{}
+    extAudioSources.forEach((a,i)=>{
+      const b=document.createElement('button');
+      b.className='menu-choice'+((activeAudio.kind==='ext' && activeAudio.index===i)?' active':'');
+      b.innerHTML=escapeHtml(a.label)+' <small>'+(a.isRangeStream?'FFmpeg stream':a.embeddedIndex!==undefined?'FFmpeg':'external')+'</small>';
+      b.onclick=()=>{
+        if(a.isRangeStream){
+          const st=embeddedAudioStreams.find(s=>s.index===a.embeddedIndex);
+          if(st && ffProbeCache.data?.mkvIndex) startMkvRangeAudio(st, ffProbeCache.data.mkvIndex);
+        } else activateExternalAudio(i);
+      };
+      box.appendChild(b); count++;
+    });
+    embeddedAudioStreams.forEach(s=>{
+      if(extractedAudioCache.has(s.index)) return;
+      if(extAudioSources.some(a=>a.isRangeStream && a.embeddedIndex===s.index)) return;
+      const b=document.createElement('button');
+      b.className='menu-choice';
+      const info=[s.codec_name?.toUpperCase(), s.channel_layout||(s.channels?s.channels+'ch':'')].filter(Boolean).join(' ');
+      b.innerHTML=escapeHtml(streamLabel(s,'Track'))+' <small>'+escapeHtml(info||'extract')+'</small>';
+      b.onclick=()=>extractAndPlayEmbeddedAudio(s);
+      box.appendChild(b); count++;
+    });
+    if(!count) box.innerHTML='<div class="panel-note">No alternate tracks exposed yet. Add an external audio file/URL or scan embedded tracks with FFmpeg below.</div>';
+  }
+
+  function renderActiveSubtitleCue(){
+    if(activeSubtitle.kind==='off'){ $('subtitleBadge').textContent=''; return; }
+    if(activeSubtitle.kind==='ext'){
+      const item=subtitleTracks[activeSubtitle.index];
+      const tt=item?.track;
+      if(!tt || tt.mode==='disabled'){ $('subtitleBadge').textContent=''; return; }
+      const cues=tt.activeCues;
+      $('subtitleBadge').textContent=(cues && cues.length)
+        ? Array.from(cues).map(c=>String(c.text||'').replace(/<[^>]+>/g,'').trim()).filter(Boolean).join('\n')
+        : '';
+      return;
+    }
+    if(activeSubtitle.kind==='hls'){
+      $('subtitleBadge').textContent='';
+    }
+  }
+
+  function refreshSubtitleTracks(){
+    const box=$('subsList'); box.innerHTML='';
+    const off=document.createElement('button');
+    off.className='menu-choice'+(activeSubtitle.kind==='off'?' active':'');
+    off.textContent='Off';
+    off.onclick=()=>setSubtitle('off',-1);
+    box.appendChild(off);
+
+    if(hls && hls.subtitleTracks?.length){
+      hls.subtitleTracks.forEach((t,i)=>{
+        const b=document.createElement('button');
+        const isActive=(activeSubtitle.kind==='hls' && activeSubtitle.index===i) || (activeSubtitle.kind==='off' && hls.subtitleTrack===i && hls.subtitleDisplay);
+        b.className='menu-choice'+(isActive?' active':'');
+        b.innerHTML=escapeHtml(t.name||t.lang||('Subtitle '+(i+1)))+' <small>'+escapeHtml(t.lang||'HLS')+'</small>';
+        b.onclick=()=>setSubtitle('hls',i);
+        box.appendChild(b);
+      });
+    }
+    subtitleTracks.forEach((t,i)=>{
+      const b=document.createElement('button');
+      b.className='menu-choice'+((activeSubtitle.kind==='ext' && activeSubtitle.index===i)?' active':'');
+      b.innerHTML=escapeHtml(t.label)+' <small>'+escapeHtml(t.source||'sub')+'</small>';
+      b.onclick=()=>setSubtitle('ext',i);
+      box.appendChild(b);
+    });
+    embeddedSubtitleStreams.forEach(s=>{
+      if(s.extracted) return;
+      const b=document.createElement('button');
+      b.className='menu-choice';
+      if(s.isBitmap) b.disabled=true;
+      const tag=s.isBitmap?'bitmap (unsupported)':((s.codec_name||'text').toUpperCase()+' · extract');
+      b.innerHTML=escapeHtml(streamLabel(s,'Sub'))+' <small>'+escapeHtml(tag)+'</small>';
+      if(!s.isBitmap) b.onclick=()=>extractEmbeddedSubtitle(s,true);
+      box.appendChild(b);
+    });
+  }
+
+  function setSubtitle(kind, idx=-1){
+    if(typeof kind==='number'){ idx=kind; kind=idx===-1?'off':'ext'; }
+    const inNativeFs=Boolean(v.webkitDisplayingFullscreen);
+    if(kind==='off'){
+      activeSubtitle={kind:'off',index:-1};
+      subtitleTracks.forEach(t=>{ t.track.mode='disabled'; });
+      if(hls){ hls.subtitleDisplay=false; hls.subtitleTrack=-1; }
+      P.classList.remove('ext-subs');
+      $('subtitleBadge').textContent='';
+      refreshSubtitleTracks();
+      return;
+    }
+    if(kind==='hls' && hls){
+      activeSubtitle={kind:'hls',index:idx};
+      subtitleTracks.forEach(t=>{ t.track.mode='disabled'; });
+      hls.subtitleTrack=idx;
+      hls.subtitleDisplay=true;
+      P.classList.remove('ext-subs');
+      $('subtitleBadge').textContent='';
+      refreshSubtitleTracks();
+      const t=hls.subtitleTracks?.[idx];
+      toast('Subtitles: '+(t?.name||t?.lang||'On'));
+      return;
+    }
+    if(subtitleTracks[idx]){
+      activeSubtitle={kind:'ext',index:idx};
+      subtitleTracks.forEach((t,n)=>{ t.track.mode=n===idx?(inNativeFs?'showing':'hidden'):'disabled'; });
+      if(hls){ hls.subtitleDisplay=false; hls.subtitleTrack=-1; }
+      P.classList.toggle('ext-subs', !inNativeFs);
+      refreshSubtitleTracks();
+      renderActiveSubtitleCue();
+      toast('Subtitles: '+subtitleTracks[idx].label);
+    }
+  }
+
+  function decodeSubtitleBytes(buf){
+    const u8=new Uint8Array(buf);
+    if(u8.length>=2 && u8[0]===0xFF && u8[1]===0xFE) return new TextDecoder('utf-16le').decode(u8);
+    if(u8.length>=2 && u8[0]===0xFE && u8[1]===0xFF) return new TextDecoder('utf-16be').decode(u8);
+    return new TextDecoder('utf-8').decode(u8);
+  }
+
+  function padVttTimestamp(ts){
+    const m=String(ts||'').trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+    if(m) return `${String(+m[1]).padStart(2,'0')}:${m[2]}:${m[3]}.${m[4].padEnd(3,'0')}`;
+    const m2=String(ts||'').trim().match(/^(\d{1,2}):(\d{2})[,.](\d{1,3})$/);
+    if(m2) return `00:${String(+m2[1]).padStart(2,'0')}:${m2[2]}.${m2[3].padEnd(3,'0')}`;
+    return null;
+  }
+
+  function vttTimeToSeconds(s){
+    const m=String(s||'').match(/^(\d{2,}):(\d{2}):(\d{2})\.(\d{3})$/);
+    return m?(+m[1]*3600 + +m[2]*60 + +m[3] + +m[4]/1000):0;
+  }
+
+  function framesToVtt(frames, fps){
+    const ms=Math.max(0,Math.round((Number(frames)/fps)*1000));
+    const h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000), s=Math.floor((ms%60000)/1000), f=ms%1000;
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(f).padStart(3,'0')}`;
+  }
+
+  function subtitleToVtt(rawText, filename=''){
+    const text=String(rawText||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+    const ext=(String(filename).split('?')[0].split('#')[0].split('.').pop()||'').toLowerCase();
+    if(/^\s*WEBVTT(?:\s|$)/i.test(text)) return text;
+
+    if(ext==='ass' || ext==='ssa' || /^\s*\[Script Info\]/im.test(text) || /^Dialogue:\s*/im.test(text)){
+      const cues=[];
+      let events=!/^\[Events\]/im.test(text) && /^Dialogue:\s*/im.test(text);
+      let format=['layer','start','end','style','name','marginl','marginr','marginv','effect','text'];
+      const stamp=x=>{
+        const m=(x||'').trim().match(/^(\d+):(\d{2}):(\d{2})[.](\d{1,3})/);
+        return m?`${String(+m[1]).padStart(2,'0')}:${m[2]}:${m[3]}.${(m[4]+'00').slice(0,3)}`:null;
+      };
+      for(const line of text.split('\n')){
+        if(/^\[Events\]/i.test(line)){ events=true; continue; }
+        if(/^\[/.test(line)){ events=false; continue; }
+        if(!events) continue;
+        if(/^Format:/i.test(line)){ format=line.slice(line.indexOf(':')+1).split(',').map(x=>x.trim().toLowerCase()); continue; }
+        if(!/^Dialogue:/i.test(line)) continue;
+        const cols=line.slice(line.indexOf(':')+1).trim().split(',');
+        if(cols.length<format.length) continue;
+        const row={};
+        format.forEach((k,i)=>{ row[k]=i===format.length-1?cols.slice(i).join(','):cols[i]; });
+        const rawBody=row.text||'';
+        if(/\{[^}]*\\p[1-9][^}]*\}/i.test(rawBody)) continue;
+        const a=stamp(row.start), b=stamp(row.end);
+        const body=rawBody.replace(/\{[^}]*\}/g,'').replace(/\\N/g,'\n').replace(/\\n/g,'\n').replace(/\\h/g,' ').trim();
+        if(a && b && body && vttTimeToSeconds(b)>vttTimeToSeconds(a)){
+          cues.push({start:a, end:b, t:vttTimeToSeconds(a), body});
+        }
+      }
+      cues.sort((x,y)=>x.t-y.t);
+      return 'WEBVTT\n\n'+cues.map(c=>`${c.start} --> ${c.end}\n${c.body}`).join('\n\n');
+    }
+
+    if(/^\s*\{\d+\}\{\d+\}/m.test(text)){
+      let fps=23.976;
+      const lines=text.split('\n');
+      const cues=[];
+      for(const line of lines){
+        const m=line.match(/^\s*\{(\d+)\}\{(\d+)\}(.*)$/);
+        if(!m) continue;
+        const s=Number(m[1]), e=Number(m[2]), raw=m[3].trim();
+        if(s<=1 && e<=1 && /^\d+(?:\.\d+)?$/.test(raw)){ fps=Number(raw)||fps; continue; }
+        const body=raw.replace(/\{[^}]*\}/g,'').replace(/\|/g,'\n').trim();
+        if(body && e>s) cues.push(`${framesToVtt(s,fps)} --> ${framesToVtt(e,fps)}\n${body}`);
+      }
+      return 'WEBVTT\n\n'+cues.join('\n\n');
+    }
+
+    if(ext==='srt' || /(?:^|\n)\s*(?:\d+\s*\n)?\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}/m.test(text) || /^\d{1,2}:\d{2}[,.]\d{1,3}\s*-->/m.test(text)){
+      const blocks=text.trim().split(/\n\s*\n+/);
+      const cues=[];
+      for(const block of blocks){
+        const lines=block.split('\n');
+        let idx=0;
+        if(lines.length>=2 && /^\s*\d+\s*$/.test(lines[0]) && /-->/.test(lines[1])) idx=1;
+        const tm=lines[idx]?.match(/^\s*(\d{1,2}:(?:\d{2}:)?\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:(?:\d{2}:)?\d{2}[,.]\d{1,3})(.*)$/);
+        if(!tm) continue;
+        const a=padVttTimestamp(tm[1]), b=padVttTimestamp(tm[2]);
+        const body=lines.slice(idx+1).join('\n').replace(/\{\\[^}]*\}/g,'').trim();
+        if(a && b && body) cues.push(`${a} --> ${b}${tm[3]||''}\n${body}`);
+      }
+      return 'WEBVTT\n\n'+cues.join('\n\n');
+    }
+
+    return 'WEBVTT\n\n'+text;
+  }
+
+  function addVttText(text, label, filenameHint='', sourceTag='local'){
+    const vtt=subtitleToVtt(text, filenameHint || label);
+    const blob=new Blob([vtt],{type:'text/vtt'}), url=URL.createObjectURL(blob);
+    subObjectUrls.push(url);
+    const track=document.createElement('track');
+    track.kind='subtitles';
+    track.label=label||'Subtitles';
+    track.srclang=(label||'en').replace(/[^a-z]/gi,'').slice(0,2).toLowerCase()||'en';
+    track.src=url;
+    track.default=false;
+    v.appendChild(track);
+    const tt=track.track || Array.from(v.textTracks).pop();
+    subtitleTracks.push({label:track.label, track:tt, el:track, source:sourceTag});
+    tt.addEventListener('cuechange',()=>renderActiveSubtitleCue());
+    track.addEventListener('load',()=>renderActiveSubtitleCue());
+    refreshSubtitleTracks();
+    setSubtitle('ext', subtitleTracks.length-1);
+  }
+
+  async function addVttUrl(rawUrl, label){
+    const u=normalize(rawUrl);
+    if(!u){ toast('Enter a valid subtitle URL'); return; }
+    try{
+      let r=null;
+      try{ r=await fetch(u); }catch{}
+      if(!r || !r.ok) r=await fetch(proxyUrl(u));
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const buf=await r.arrayBuffer();
+      const text=decodeSubtitleBytes(buf);
+      const pathName=decodeURIComponent(new URL(u).pathname.split('/').filter(Boolean).pop()||'subtitles.vtt');
+      const displayLabel=label || pathName.replace(/\.(vtt|srt|ass|ssa|txt|sub)$/i,'') || 'Subtitles';
+      addVttText(text, displayLabel, pathName, 'URL');
+    }catch{
+      toast('Subtitle URL failed: blocked, invalid, or unavailable');
+    }
+  }
+
+  async function extractEmbeddedSubtitle(stream, activate=true){
+    if(stream.isBitmap){ toast('Bitmap subtitles (PGS/VobSub) cannot be converted to text'); return; }
+    const probe=ffProbeCache.data;
+    if(probe?.isLarge && probe.mkvIndex){
+      await startMkvRangeSubtitles(stream, probe.mkvIndex);
+      return;
+    }
+    if(probe?.isLarge){
+      toast('Large non-MKV/unindexed remote file cannot be downloaded into memory');
+      return;
+    }
+    const statusEl=$('subScanStatus');
+    try{
+      const extracted=await withFFmpegLock(async()=>{
+        const engine=await ensureFFmpeg(msg=>{ if(statusEl) statusEl.textContent=msg; });
+        const ffPath=await prepareFFmpegSource(engine, msg=>{ if(statusEl) statusEl.textContent=msg; });
+        if(statusEl) statusEl.textContent='Extracting subtitle '+(stream.streamOrder+1)+'…';
+        const codec=stream.codec_name||'';
+        if(codec==='ass'||codec==='ssa'){
+          const outName='emb-sub-'+stream.index+'.ass';
+          try{
+            const rc=await engine.exec(['-i',ffPath,'-map','0:'+stream.index,'-c:s','copy','-f','ass',outName]);
+            if(rc===0){
+              const data=await engine.readFile(outName);
+              return {text:new TextDecoder('utf-8').decode(data), hint:'track.ass'};
+            }
+          }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
+        }
+        const vttName='emb-sub-'+stream.index+'.vtt';
+        try{
+          const rc=await engine.exec(['-i',ffPath,'-map','0:'+stream.index,'-c:s','webvtt','-f','webvtt',vttName]);
+          if(rc===0){
+            const data=await engine.readFile(vttName);
+            return {text:new TextDecoder('utf-8').decode(data).replace(/\\h/g,' '), hint:'track.vtt'};
+          }
+        }catch{}finally{ try{ await engine.deleteFile(vttName); }catch{} }
+        const srtName='emb-sub-'+stream.index+'.srt';
+        try{
+          const rc=await engine.exec(['-i',ffPath,'-map','0:'+stream.index,'-c:s','srt','-f','srt',srtName]);
+          if(rc!==0) throw new Error('Subtitle extraction failed');
+          const data=await engine.readFile(srtName);
+          return {text:new TextDecoder('utf-8').decode(data), hint:'track.srt'};
+        }finally{ try{ await engine.deleteFile(srtName); }catch{} }
+      });
+      stream.extracted=true;
+      const lbl=streamLabel(stream,'Subtitle');
+      addVttText(extracted.text, lbl, extracted.hint, 'FFmpeg');
+      if(!activate) setSubtitle('off',-1);
+      if(statusEl) statusEl.textContent='Loaded subtitle: '+lbl;
+    }catch(e){
+      if(statusEl) statusEl.textContent='Subtitle extraction failed: '+(e?.message||'error');
+      toast('Could not extract subtitle track');
+    }
+  }
+
+  async function autoLoadFFmpegAndTracks(){
+    if((!rawMediaSource && !rawLocalFile) || /\.m3u8(?:$|[?#])/i.test(rawMediaSource)) return;
+    const epoch=++mediaEpoch;
+    const cKey=currentMediaKey();
+    const audioStatus=$('audioScanStatus'), subStatus=$('subScanStatus');
+    const setStatus=msg=>{
+      if(epoch!==mediaEpoch) return;
+      if(audioStatus) audioStatus.textContent=msg;
+      if(subStatus) subStatus.textContent=msg;
+    };
+    setStatus('Loading FFmpeg & probing stream…');
+    let prefetchedHead=null;
+    let prefetchedMkvIndex=undefined;
+    let prefetchedFirstChunk=null;
+    try{
+      // Run FFmpeg download/init in parallel with pure-JS header + MKV Cues + first audio slice prefetch.
+      const enginePromise=withFFmpegLock(()=>ensureFFmpeg(setStatus));
+      let networkPrefetchPromise=Promise.resolve();
+      if(!rawLocalFile && rawMediaSource){
+        networkPrefetchPromise=(async()=>{
+          try{
+            const head=await readSourceRange(0, 262143);
+            if(epoch!==mediaEpoch) return;
+            prefetchedHead=head;
+            const totalSize=head.total || head.buf.length;
+            const canRange=Boolean(head.acceptRanges);
+            const ext=extFromName(rawMediaName||rawMediaSource, '') || extFromContentType(head.headers?.get('content-type')) || 'bin';
+            remoteProbeInfo={key:cKey, totalSize, acceptRanges:canRange, needsProxy:remoteProbeInfo.needsProxy, ext, headBuf:head.buf};
+            const isMkv=head.buf.length>=4 && head.buf[0]===0x1a && head.buf[1]===0x45 && head.buf[2]===0xdf && head.buf[3]===0xa3;
+            if(canRange && isMkv && totalSize>FULL_DOWNLOAD_LIMIT){
+              const idx=await parseMkvRangeIndex(setStatus, head).catch(()=>null);
+              if(epoch!==mediaEpoch) return;
+              prefetchedMkvIndex=idx;
+              if(idx?.cues?.length){
+                let startT=v.currentTime||0;
+                if(startT<0.5){
+                  try{
+                    const saved=Number(localStorage.getItem(key));
+                    if(saved>5 && saved<(idx.duration||Infinity)-10) startT=saved;
+                  }catch{}
+                }
+                const win=pickMkvWindow(idx.cues, startT, 3.5, 2.5*1024*1024);
+                const startIdx=win.a, endIdx=Math.max(startIdx+1, win.b);
+                const startOff=idx.cues[startIdx].clusterOffset;
+                const endOff=endIdx<idx.cues.length ? idx.cues[endIdx].clusterOffset-1 : idx.total-1;
+                const ac=new AbortController();
+                const promise=readSourceRange(startOff, endOff, ac.signal).then(r=>r.buf);
+                promise.catch(()=>{});
+                prefetchedFirstChunk={ startIdx, endIdx, startOff, endOff, epoch:1, ac, promise };
+              }
+            }
+          }catch{}
+        })();
+      }
+
+      const [engine]=await Promise.all([enginePromise, networkPrefetchPromise]);
+      if(!engine || epoch!==mediaEpoch) return;
+
+      const probe=await withFFmpegLock(async()=>{
+        if(epoch!==mediaEpoch) return null;
+        return await probeMediaTracksUnlocked(engine, setStatus, prefetchedHead, prefetchedMkvIndex);
+      });
+      if(!probe || epoch!==mediaEpoch) return;
+
+      embeddedAudioStreams=probe.audioStreams||[];
+      embeddedSubtitleStreams=probe.subtitleStreams||[];
+      refreshAudioTracks();
+      refreshSubtitleTracks();
+
+      if(audioStatus){
+        audioStatus.textContent=embeddedAudioStreams.length
+          ? `Detected ${embeddedAudioStreams.length} embedded audio track(s)${probe.isLarge && probe.mkvIndex ? ' (Range streaming ready)' : ''}.`
+          : 'No embedded audio streams detected.';
+      }
+      if(subStatus){
+        subStatus.textContent=embeddedSubtitleStreams.length
+          ? `Detected ${embeddedSubtitleStreams.length} embedded subtitle track(s). Tap one above to load.`
+          : 'No embedded subtitle streams detected.';
+      }
+
+      const defAudio=embeddedAudioStreams[0];
+      if(defAudio && activeAudio.kind==='default' && UNSUPPORTED_VIDEO_AUDIO_CODECS.has(defAudio.codec_name)){
+        extractAndPlayEmbeddedAudio(defAudio, prefetchedFirstChunk);
+      } else if(prefetchedFirstChunk?.ac){
+        try{ prefetchedFirstChunk.ac.abort(); }catch{}
+      }
+      if(!probe.isLarge){
+        const firstText=embeddedSubtitleStreams.find(s=>!s.isBitmap && !s.extracted);
+        if(firstText) extractEmbeddedSubtitle(firstText, false);
+      }
+    }catch(e){
+      if(prefetchedFirstChunk?.ac) try{ prefetchedFirstChunk.ac.abort(); }catch{}
+      if(epoch!==mediaEpoch) return;
+      if(audioStatus) audioStatus.textContent='Track inspection unavailable: '+(e?.message||'error');
+      if(subStatus) subStatus.textContent='Track inspection unavailable: '+(e?.message||'error');
+    }
+  }
+
+  function refreshChapters(){const box=$('chaptersList');box.innerHTML='';chapterCues=[];for(const tt of Array.from(v.textTracks)){if(tt.kind==='chapters'){chapterCues=Array.from(tt.cues||[]);break;}}if(!chapterCues.length){$('chaptersNote').textContent='No chapter track detected.';return;}$('chaptersNote').textContent='';chapterCues.forEach((c,i)=>{const b=document.createElement('button');b.className='menu-choice';b.textContent=c.text||('Chapter '+(i+1));b.onclick=()=>{v.currentTime=c.start;v.play().catch(()=>{});closePanels();};box.appendChild(b);});}
+  function togglePanel(id){const hidden=$(id).classList.contains('hidden');closePanels(hidden?id:null);$(id).classList.toggle('hidden',!hidden);wake();}
+
+  async function convertUnsupported(forceReencode=false){
+    if(converting)return;
+    converting=true; setLoading(true); const failBox=$('fail');
+    failBox.classList.remove('hidden');
+    failBox.innerHTML='<b>Converting with FFmpeg WASM…</b><div id="transcodeStatus">Loading FFmpeg engine…</div><div class="transcode-progress"><i id="transcodeBar"></i></div><div class="panel-note">Processing happens locally in your browser. Remuxing compatible H.264/AAC takes seconds; full re-encoding uses more CPU &amp; RAM.</div>';
+    try{
+      const result=await withFFmpegLock(async()=>{
+        const engine=await ensureFFmpeg(msg=>setTranscodeUI(0,msg));
+        const probe=await probeMediaTracksUnlocked(engine, msg=>setTranscodeUI(0.02,msg));
+        if(!rawLocalFile && probe.totalSize>MAX_WASM_DOWNLOAD){
+          throw new Error('File is '+Math.round(probe.totalSize/1048576)+' MB (> 1.2 GB browser limit) and cannot be full-converted in browser memory.');
+        }
+        const ffPath=await prepareFFmpegSource(engine, msg=>setTranscodeUI(0.05,msg));
+        embeddedAudioStreams=probe.audioStreams||[];
+        embeddedSubtitleStreams=probe.subtitleStreams||[];
+
+        const vs=probe.videoStreams[0];
+        const as=probe.audioStreams[0];
+        const audioOnly=probe.videoStreams.length===0 && (probe.audioStreams.length>0 || isAudioHint(rawMediaSource||source, rawMediaName||currentLocalFileName));
+        const onProgress=({progress})=>setTranscodeUI(Math.max(0.05,Math.min(0.99,progress||0)), 'Processing… '+Math.round((progress||0)*100)+'%');
+        engine.on('progress', onProgress);
+
+        try{
+          if(audioOnly){
+            const outName='aiku-audio.m4a';
+            setTranscodeUI(0.05,'Converting audio to AAC…');
+            let rc=await engine.exec(['-i',ffPath,'-vn','-sn','-dn','-map','0:a:0','-c:a','aac','-b:a','192k','-ac','2','-f','mp4','-movflags','+faststart',outName]);
+            let mime='audio/mp4', finalOut=outName;
+            if(rc!==0){
+              finalOut='aiku-audio.mp3'; mime='audio/mpeg';
+              rc=await engine.exec(['-i',ffPath,'-vn','-sn','-dn','-map','0:a:0','-c:a','libmp3lame','-b:a','192k','-ac','2',finalOut]);
+              if(rc!==0) throw new Error('Audio conversion failed.');
+            }
+            const data=await engine.readFile(finalOut);
+            try{ await engine.deleteFile(outName); }catch{}
+            try{ await engine.deleteFile(finalOut); }catch{}
+            return {blob:new Blob([data.buffer],{type:mime}), audioOnly:true};
+          }
+
+          const outName='aiku-output.mp4';
+          const canCopyVideo=!forceReencode && vs && vs.codec_name==='h264' && !/10/i.test(vs.pix_fmt||'');
+          const canCopyAudio=!forceReencode && as && (as.codec_name==='aac' || as.codec_name==='mp3') && Number(as.channels||2)<=2;
+          let rc=-1;
+
+          if(canCopyVideo && canCopyAudio){
+            setTranscodeUI(0.1,'Remuxing compatible streams…');
+            rc=await engine.exec(['-i',ffPath,'-map','0:v:0','-map','0:a:0','-c:v','copy','-c:a','copy','-movflags','+faststart',outName]);
+          }
+          if(rc!==0 && canCopyVideo){
+            setTranscodeUI(0.1,'Copying video & converting audio to AAC…');
+            const args=['-i',ffPath,'-map','0:v:0'];
+            if(as) args.push('-map','0:a:0','-c:a','aac','-b:a','192k','-ac','2');
+            args.push('-c:v','copy','-movflags','+faststart',outName);
+            rc=await engine.exec(args);
+          }
+          if(rc!==0){
+            setTranscodeUI(0.05,'Transcoding video to H.264/AAC MP4…');
+            const args=['-i',ffPath,'-map','0:v:0?'];
+            if(as) args.push('-map','0:a:0?','-c:a','aac','-b:a','128k','-ac','2');
+            args.push('-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-crf','23','-movflags','+faststart',outName);
+            rc=await engine.exec(args);
+          }
+          if(rc!==0) throw new Error('FFmpeg conversion failed (exit '+rc+').');
+          const data=await engine.readFile(outName);
+          try{ await engine.deleteFile(outName); }catch{}
+          return {blob:new Blob([data.buffer],{type:'video/mp4'}), audioOnly:false};
+        }finally{
+          engine.off('progress', onProgress);
+        }
+      });
+
+      if(convertedObjectUrl){ try{ URL.revokeObjectURL(convertedObjectUrl); }catch{} }
+      convertedObjectUrl=URL.createObjectURL(result.blob);
+      destroyHls();
+      isConvertedPlayback=true;
+      v.pause(); v.removeAttribute('src'); v.src=convertedObjectUrl; v.load();
+      source=convertedObjectUrl;
+      key='aiku-converted:'+(rawLocalFile?rawLocalFile.name:rawMediaSource);
+      failBox.classList.add('hidden');
+      setLoading(false);
+      refreshAudioTracks();
+      refreshSubtitleTracks();
+      updateAudioStage();
+      toast(result.audioOnly?'Audio converted — ready to play':'Converted to MP4 — ready to play');
+      try{ await v.play(); }catch{}
+
+      const firstTextSub=embeddedSubtitleStreams.find(s=>!s.isBitmap && !s.extracted);
+      if(firstTextSub) extractEmbeddedSubtitle(firstTextSub, true);
+    }catch(e){
+      failBox.classList.remove('hidden');
+      failBox.innerHTML='<b>Conversion failed</b><div>'+escapeHtml(e?.message||String(e))+'</div><div class="panel-note">Ensure the file is reachable and under 1.2 GB (or local). Some proprietary codecs may not be decodable in the browser.</div>';
+    }finally{
+      converting=false; setLoading(false);
+    }
+  }
+  window.__aikuConvert=convertUnsupported;
+
+  function playlistProxyUrl(u){ return '/api/proxy?url='+encodeURIComponent(u); }
+  function parseMasterPlaylist(text, baseUrl){
+    const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim());
+    const choices=[];
+    for(let i=0;i<lines.length;i++){
+      if(!/^#EXT-X-STREAM-INF:/i.test(lines[i])) continue;
+      let uri=''; for(let j=i+1;j<lines.length;j++){ if(lines[j] && !lines[j].startsWith('#')){uri=lines[j];break;} }
+      if(!uri) continue;
+      const attrs={}; (lines[i].split(':').slice(1).join(':').match(/(?:[^,"]|"[^"]*")+/g)||[]).forEach(part=>{const k=part.split('=')[0]?.trim(), val=part.slice(part.indexOf('=')+1).trim().replace(/^"|"$/g,'');if(k)attrs[k]=val;});
+      let url=uri; try{url=new URL(uri,baseUrl).toString();}catch{}
+      const res=attrs.RESOLUTION||''; const bw=Number(attrs['AVERAGE-BANDWIDTH']||attrs.BANDWIDTH||0); const height=Number((res.match(/x(\d+)/i)||[])[1]||0);
+      choices.push({url,label:[height?height+'p':'Quality '+(choices.length+1),bw?Math.round(bw/1000)+' kbps':'',attrs.CODECS||''].filter(Boolean).join(' · '),height,bw});
+    }
+    return choices;
+  }
+  async function loadPlaylist(raw, fileText=null){
+    const panel=$('playlistChoices'); panel.classList.remove('hidden'); panel.innerHTML='<div class="panel-note">Reading playlist…</div>';
+    let text='', base='';
+    const renderChoices=(choices, masterUrl)=>{
+      panel.innerHTML='<b style="display:block;margin-bottom:8px">Choose stream quality ('+choices.length+')</b><div id="playlistChoiceList" style="display:grid;gap:7px"></div>';
+      const list=$('playlistChoiceList');
+      if(masterUrl){
+        const autoBtn=document.createElement('button');
+        autoBtn.type='button'; autoBtn.className='btn'; autoBtn.style.width='100%';
+        autoBtn.textContent='Play Adaptive (Auto + all audio/subtitles)';
+        autoBtn.onclick=()=>{panel.classList.add('hidden');location.search='?url='+encodeURIComponent(masterUrl);};
+        list.appendChild(autoBtn);
+      }
+      choices.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='btn ghost';b.style.justifyContent='space-between';b.style.width='100%';b.textContent=c.label;b.onclick=()=>{panel.classList.add('hidden');if(!c.url) return toast('Playlist variant URL is invalid');location.search='?url='+encodeURIComponent(c.url);};list.appendChild(b);});
+    };
+    try{
+      if(fileText!==null){text=fileText;base=$('playlistUrl').value.trim();}
+      else {const u=normalize(raw);if(!u)throw new Error('Enter a valid HTTP(S) playlist URL.');base=u;let r=await fetch(u);if(!r.ok)throw new Error('Playlist request failed ('+r.status+'). Retrying through proxy…');text=await r.text();}
+      if(!/^\s*#EXTM3U/m.test(text)) throw new Error('This file does not look like an M3U8 playlist.');
+      let choices=parseMasterPlaylist(text,base);
+      if(!choices.length){
+        if(fileText!==null && !base){
+          const rel=text.split(/\r?\n/).some(x=>x.trim()&&!x.trim().startsWith('#')&&!/^https?:\/\//i.test(x.trim()));
+          if(rel) throw new Error('This is a media playlist with relative segment paths. Enter the original playlist URL above so segment paths can be resolved.');
+        }
+        const u=base||'';
+        if(!u) throw new Error('No selectable variants found. This may be a single-quality playlist. Enter its original URL to play it.');
+        panel.innerHTML='<div class="panel-note">Single stream playlist detected.</div><button class="btn" id="playlistPlaySingle" type="button">Play playlist</button>';
+        $('playlistPlaySingle').onclick=()=>{panel.classList.add('hidden');location.search='?url='+encodeURIComponent(u);};return;
+      }
+      renderChoices(choices, base);
+    }catch(e){
+      if(fileText===null && raw){try{const u=normalize(raw);const r=await fetch(playlistProxyUrl(u));if(!r.ok)throw new Error('HTTP '+r.status);text=await r.text();if(!/^\s*#EXTM3U/m.test(text))throw new Error('URL did not return an M3U8 playlist');const choices=parseMasterPlaylist(text,u);if(choices.length){renderChoices(choices, u);return;}panel.innerHTML='<div class="err">'+escapeHtml(e.message||'Could not read playlist')+'</div><button class="btn" id="playlistDirectPlay">Try playing playlist</button>'; $('playlistDirectPlay').onclick=()=>location.search='?url='+encodeURIComponent(u);return;}catch{}}
+      panel.innerHTML='<div class="err">'+escapeHtml(e.message||'Could not load playlist')+'</div>';
+    }
+  }
+
+  function resetMediaTracks(){
+    mediaEpoch++;
+    pendingAudioUnlock=false;
+    stopRangeAudioSession();
+    stopRangeSubSession();
+    extAudio.pause(); extAudio.removeAttribute('src'); extAudio.load();
+    audioObjectUrls.forEach(u=>{ try{ URL.revokeObjectURL(u); }catch{} });
+    audioObjectUrls=[]; extAudioSources=[]; extractedAudioCache=new Map(); embeddedAudioStreams=[];
+    activeAudio={kind:'default',index:-1};
+    subObjectUrls.forEach(u=>{ try{ URL.revokeObjectURL(u); }catch{} });
+    subObjectUrls=[];
+    subtitleTracks.forEach(t=>{
+      try{
+        if(t.isAddedTextTrack && t.track){
+          t.track.mode='disabled';
+          while(t.track.cues?.length) t.track.removeCue(t.track.cues[0]);
+        } else t.el?.remove();
+      }catch{}
+    });
+    subtitleTracks=[]; embeddedSubtitleStreams=[]; activeSubtitle={kind:'off',index:-1};
+    if(convertedObjectUrl){ try{ URL.revokeObjectURL(convertedObjectUrl); }catch{} convertedObjectUrl=''; }
+    isConvertedPlayback=false;
+    P.classList.remove('ext-subs','audio-only');
+    $('subtitleBadge').textContent='';
+    if($('subScanStatus')) $('subScanStatus').textContent='';
+    if($('audioScanStatus')) $('audioScanStatus').textContent='';
+    ffProbeCache={key:'',data:null};
+    remoteProbeInfo={key:'',totalSize:0,acceptRanges:false,needsProxy:false,ext:'',headBuf:null};
+    mkvIndexCache={key:'',index:null};
+    applyAudioOutput();
+  }
+
+  function loadSource(u){
+    destroyHls(); resetMediaTracks();
+    v.pause(); v.removeAttribute('src'); v.load(); setLoading(true); $('fail').classList.add('hidden');
+    source=u; key='aiku-pos:'+u; proxyTried=false; hlsProxy=false; showSource(); updateAudioStage();
+    if(/\.m3u8(?:$|[?#])/i.test(u)){
+      const use=()=>{ if(!makeHls(u)) fail('HLS is not supported','This browser cannot play HLS streams.'); };
+      if(window.Hls) use(); else { const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'; s.onload=use; s.onerror=()=>{ hlsProxy=true; const t=document.createElement('script'); t.src='https://unpkg.com/hls.js@1.6.13/dist/hls.min.js'; t.onload=use; t.onerror=()=>fail('Could not load HLS engine','Your network blocked the HLS playback library.'); document.head.appendChild(t); }; document.head.appendChild(s); }
+    } else { v.src=u; v.load(); }
+  }
+
+  function tryProxy(){
+    if(localPlayback || proxyTried || !rawMediaSource)return false;
+    proxyTried=true; setLoading(true); toast('Trying streaming proxy…');
+    destroyHls();
+    if(/\.m3u8(?:$|[?#])/i.test(rawMediaSource)){ hlsProxy=true; if(!makeHls(rawMediaSource)) fail('HLS is not supported','This browser cannot play HLS streams.'); }
+    else { source=rawMediaSource; v.src=proxyUrl(rawMediaSource); v.load(); }
+    return true;
+  }
+
+  function start(raw){
+    localPlayback=false;
+    const u=normalize(raw); $('view').classList.remove('hidden'); $('open').classList.add('hidden'); $('shareBtn').classList.remove('hidden');
+    if(!u)return fail('Invalid video URL','Enter a full http:// or https:// media URL.',false);
+    if(location.protocol==='https:'&&u.startsWith('http:')) return fail('Blocked insecure video','This page is HTTPS, so the browser blocks an HTTP media URL.',false);
+    rawMediaSource=u; rawLocalFile=null; rawMediaName=fileName(u); currentLocalFileName='';
+    mediaTotalBytes=0; mediaMetaSettled=false; mediaProbeKind='';
+    $('title').textContent=rawMediaName; document.title=rawMediaName+' – Aiku Player';
+    loadSource(u);
+    fetchRemoteMeta(u);
+    const qp=new URLSearchParams(location.search); const sub=qp.get('sub');
+    if(sub) setTimeout(()=>{ if(rawMediaSource===u) addVttUrl(sub, qp.get('subLabel')||qp.get('subLang')||''); }, 500);
+    setIcons();
+    autoLoadFFmpegAndTracks();
+  }
+
+  function startLocalFile(file){
+    if(!file)return;
+    destroyHls(); resetMediaTracks();
+    if(metaFetchAbort) try{ metaFetchAbort.abort(); }catch{}
+    if(localObjectUrl){ try{URL.revokeObjectURL(localObjectUrl);}catch{} }
+    localObjectUrl=URL.createObjectURL(file);
+    currentLocalFileName=file.name||'';
+    rawMediaSource=''; rawLocalFile=file; rawMediaName=file.name||'Local file';
+    mediaTotalBytes=file.size||0; mediaMetaSettled=true; mediaProbeKind='';
+    localPlayback=true; proxyTried=true; hlsProxy=false;
+    source=localObjectUrl;
+    key='aiku-local:'+file.name+':'+file.size+':'+file.lastModified;
+    $('view').classList.remove('hidden'); $('open').classList.add('hidden'); $('shareBtn').classList.remove('hidden');
+    $('title').textContent=file.name; document.title=file.name+' – Aiku Player';
+    $('fail').classList.add('hidden');
+    showSource(); updateAudioStage();
+    setLoading(true);
+    v.pause(); v.removeAttribute('src'); v.load();
+    v.src=localObjectUrl; v.load();
+    refreshAudioTracks(); refreshSubtitleTracks(); setIcons();
+    toast('Playing local file');
+    autoLoadFFmpegAndTracks();
+  }
+
+  function hasOpenPanel(){ return ['zoomPanel','settingsPanel','subsPanel','audioPanel','chaptersPanel'].some(id=>!$(id).classList.contains('hidden')); }
+  function toggle(){
+    if(v.paused){
+      v.play().catch(()=>toast('Playback was blocked — tap Play again'));
+      if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src){
+        extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(()=>{});
+      }
+    } else v.pause();
+  }
+  function seekBy(s){ if(Number.isFinite(v.duration)){ v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+s)); onMkvRangeSeek(); syncExternalAudio(true); } }
+  function wake(){
+    P.classList.remove('idle'); clearTimeout(idleTimer);
+    const activeTag=document.activeElement?.tagName;
+    if(!v.paused && !hasOpenPanel() && activeTag!=='INPUT'){
+      idleTimer=setTimeout(()=>P.classList.add('idle'),2600);
+    }
+  }
+  function flash(id){const e=$(id);e.classList.remove('show');void e.offsetWidth;e.classList.add('show');}
+
+  function clampPan(px, py, z){
+    if(z<=1) return [0, 0];
+    const r=P.getBoundingClientRect();
+    const maxX=Math.max(0, (r.width*(z-1))/2);
+    const maxY=Math.max(0, (r.height*(z-1))/2);
+    return [Math.max(-maxX, Math.min(maxX, px)), Math.max(-maxY, Math.min(maxY, py))];
+  }
+  function applyZoom(z=zoom, mode=fitMode){
+    fitMode=mode;
+    if(mode==='fit'){ zoom=1; panX=0; panY=0; $('zoomRange').value=1; $('zoomValue').textContent='Fit'; P.classList.remove('zoomed'); }
+    else if(mode==='fill'){ zoom=1; panX=0; panY=0; $('zoomRange').value=1; $('zoomValue').textContent='Fill'; P.classList.remove('zoomed'); }
+    else {
+      zoom=Math.max(1,Math.min(3,Number(z)||1));
+      [panX, panY]=clampPan(panX, panY, zoom);
+      $('zoomRange').value=zoom; $('zoomValue').textContent=Math.round(zoom*100)+'%'; P.classList.toggle('zoomed',zoom>1);
+    }
+    v.style.objectFit=(fitMode==='fill')?'cover':'contain';
+    v.style.transform=fitMode==='fill'?'scale(1)':`translate(${panX}px,${panY}px) scale(${zoom})`;
+    document.querySelectorAll('[data-zoom]').forEach(b=>b.classList.toggle('active',b.dataset.zoom===mode || (mode!=='fit'&&mode!=='fill'&&b.dataset.zoom===String(zoom))));
+  }
+  function distance(a,b){return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+  function setZoomFromPinch(z){fitMode='custom';zoom=Math.max(1,Math.min(3,z));applyZoom(zoom,'custom');}
+  $('zoomBtn').onclick=()=>togglePanel('zoomPanel');
+  $('settingsBtn').onclick=()=>togglePanel('settingsPanel');
+  document.querySelectorAll('[data-close-panels]').forEach(b=>b.addEventListener('click',()=>{ closePanels(); wake(); }));
+  document.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>{
+    const z=b.dataset.zoom;
+    if(z==='fit')applyZoom(1,'fit'); else if(z==='fill')applyZoom(1,'fill'); else applyZoom(Number(z),'custom');
+  }));
+  $('zoomRange').oninput=e=>applyZoom(Number(e.target.value),'custom');
+  $('resetBtn').onclick=()=>{v.playbackRate=1;si=0;$('speed').textContent='1×';applyZoom(1,'fit');panX=0;panY=0;v.style.filter='';$('cinemaValue').textContent='Off';P.classList.remove('cinema');syncExternalAudio(false);toast('Player reset');};
+  $('cinemaBtn').onclick=()=>{P.classList.toggle('cinema');const on=P.classList.contains('cinema');$('cinemaValue').textContent=on?'On':'Off';wake();};
+  $('aspectBtn').onclick=()=>{fitMode=fitMode==='fit'?'fill':fitMode==='fill'?'custom':'fit'; if(fitMode==='custom')applyZoom(1.08,'custom'); else applyZoom(1,fitMode);$('aspectValue').textContent=fitMode==='fit'?'Fit':fitMode==='fill'?'Fill':'Custom';};
+  $('qualityBtn').onclick=()=>{
+    if(!hls || !hls.levels?.length){toast('Quality switching is available for HLS streams');return;}
+    const current=hls.currentLevel;
+    const next=current<0?0:(current+1)%hls.levels.length;
+    hls.currentLevel=next; const lv=hls.levels[next]; $('qualityValue').textContent=lv?.height?lv.height+'p':'Auto';
+  };
+  const stage=$('stage');
+  function markSuppressClick(){
+    suppressClick=true;
+    clearTimeout(suppressTimer);
+    suppressTimer=setTimeout(()=>{ suppressClick=false; }, 160);
+  }
+  stage.addEventListener('pointerdown',e=>{
+    if(pinchActive || zoom<=1 || fitMode==='fill')return;
+    stage.setPointerCapture?.(e.pointerId);
+    panStart={id:e.pointerId,x:e.clientX,y:e.clientY,px:panX,py:panY,moved:false};
+  });
+  stage.addEventListener('pointermove',e=>{
+    if(pinchActive || !panStart || panStart.id!==e.pointerId)return;
+    const dx=e.clientX-panStart.x, dy=e.clientY-panStart.y;
+    if(!panStart.moved && Math.hypot(dx,dy)<=6) return;
+    panStart.moved=true;
+    P.classList.add('gesturing');
+    [panX, panY]=clampPan(panStart.px+dx, panStart.py+dy, zoom);
+    v.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;
+    markSuppressClick();
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(type=>stage.addEventListener(type,e=>{
+    if(panStart?.id===e.pointerId){
+      if(panStart.moved) markSuppressClick();
+      panStart=null;
+      P.classList.remove('gesturing');
+    }
+  }));
+  stage.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      panStart=null;
+      pinchActive=true;
+      P.classList.add('gesturing');
+      pinchStart=distance(e.touches[0],e.touches[1]);
+      pinchZoomStart=zoom;
+      fitMode='custom';
+      e.preventDefault();
+    }
+  },{passive:false});
+  stage.addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&pinchStart){
+      setZoomFromPinch(pinchZoomStart*(distance(e.touches[0],e.touches[1])/pinchStart));
+      e.preventDefault();
+    }
+  },{passive:false});
+  stage.addEventListener('touchend',e=>{
+    if(e.touches.length<2 && pinchActive){
+      pinchStart=null;
+      pinchActive=false;
+      pinchJustEnded=true;
+      P.classList.remove('gesturing');
+      setTimeout(()=>{ pinchJustEnded=false; }, 260);
+    }
+  });
+  stage.addEventListener('touchcancel',()=>{ pinchStart=null; pinchActive=false; P.classList.remove('gesturing'); });
+
+  $('localFileBtn').onclick=()=>$('localFile').click();
+  $('localFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return; if(/\.m3u8$/i.test(f.name)){await loadPlaylist('',await f.text());}else{startLocalFile(f);}e.target.value='';};
+  $('playlistLoad').onclick=()=>{const u=$('playlistUrl').value.trim();if(!u){toast('Paste an M3U8 URL first');return;}loadPlaylist(u);};
+  $('subsBtn').onclick=()=>{refreshSubtitleTracks();togglePanel('subsPanel');};
+  $('audioBtn').onclick=()=>{refreshAudioTracks();togglePanel('audioPanel');};
+  $('chaptersBtn').onclick=()=>{refreshChapters();togglePanel('chaptersPanel');};
+  $('subFileBtn').onclick=()=>$('subFile').click();
+  $('subFile').onchange=async e=>{
+    const f=e.target.files?.[0]; if(!f)return;
+    const text=decodeSubtitleBytes(await f.arrayBuffer());
+    const label=f.name.replace(/\.(vtt|srt|ass|ssa|txt|sub)$/i,'')||'Subtitles';
+    addVttText(text, label, f.name, 'file');
+    e.target.value='';
+  };
+  $('subUrlBtn').onclick=()=>{const u=$('subUrl').value.trim();if(u){addVttUrl(u);$('subUrl').value='';}};
+  $('audioFileBtn').onclick=()=>$('audioFile').click();
+  $('audioFile').onchange=e=>{const f=e.target.files?.[0];if(f)addExternalAudioFile(f);e.target.value='';};
+  $('audioUrlBtn').onclick=()=>{const u=$('audioUrl').value.trim();if(u){addExternalAudioUrl(u);$('audioUrl').value='';}};
+
+  $('lockBtn').onclick=()=>{locked=!locked;P.classList.toggle('locked',locked);if(locked)closePanels();toast(locked?'Controls locked':'Controls unlocked');};
+  document.querySelector('.lock-indicator').addEventListener('click',()=>{locked=false;P.classList.remove('locked');wake();toast('Controls unlocked');});
+
+  $('openForm').addEventListener('submit',e=>{e.preventDefault();const raw=$('urlIn').value.trim();if(!normalize(raw)){$('openErr').textContent='Enter a valid http:// or https:// URL.';return;}location.search='?url='+encodeURIComponent(raw);});
+  $('pp').onclick=toggle; $('back').onclick=()=>seekBy(-10); $('fwd').onclick=()=>seekBy(10);
+  $('mute').onclick=()=>{playerMuted=!playerMuted;applyAudioOutput();};
+  $('vol').oninput=e=>{playerVolume=Number(e.target.value);playerMuted=false;applyAudioOutput();};
+  const SPEEDS=[1,.75,1.25,1.5,1.75,2];let si=0;
+  $('speed').onclick=()=>{si=(si+1)%SPEEDS.length;v.playbackRate=SPEEDS[si];$('speed').textContent=SPEEDS[si]+'×';syncExternalAudio(false);};
+  $('pip').onclick=async()=>{try{if(document.pictureInPictureElement)await document.exitPictureInPicture();else if(document.pictureInPictureEnabled)await v.requestPictureInPicture();else toast('Picture-in-picture is not available');}catch{toast('Picture-in-picture is not available');}};
+  $('fs').onclick=()=>{try{if(document.fullscreenElement){document.exitFullscreen();}else if(P.requestFullscreen){P.requestFullscreen();}else if(v.webkitEnterFullscreen){v.webkitEnterFullscreen();}}catch{toast('Fullscreen is not available');}};
+  $('downloadBtn').onclick=()=>{
+    const dlUrl=convertedObjectUrl || (localPlayback ? localObjectUrl : rawMediaSource);
+    if(!dlUrl){ toast('No media source loaded'); return; }
+    if(/\.m3u8(?:$|[?#])/i.test(dlUrl)){
+      navigator.clipboard?.writeText(dlUrl).catch(()=>{});
+      toast('HLS playlist cannot be saved directly — playlist URL copied');
+      return;
+    }
+    const a=document.createElement('a');
+    a.href=dlUrl;
+    a.download=rawMediaName || 'video';
+    if(!dlUrl.startsWith('blob:')){ a.target='_blank'; a.rel='noopener noreferrer'; }
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(dlUrl.startsWith('blob:')?'Saving file…':'Starting download…');
+  };
+  $('copyDownload').onclick=async()=>{
+    const dlUrl=rawMediaSource || '';
+    if(!dlUrl){ toast('Local files have no remote download URL'); return; }
+    try{ await navigator.clipboard.writeText(dlUrl); toast('Download link copied'); }
+    catch{ toast('Copy failed'); }
+  };
+  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Player link copied');}catch{toast('Copy failed');}};
+  $('shareBtn').onclick=async()=>{
+    const shareUrl=location.href;
+    const shareTitle=rawMediaName || 'Aiku Player';
+    if(navigator.share){
+      try{ await navigator.share({ title:shareTitle, url:shareUrl }); return; }
+      catch(e){ if(e?.name==='AbortError') return; }
+    }
+    try{ await navigator.clipboard.writeText(shareUrl); toast('Share link copied'); }
+    catch{ toast('Copy failed'); }
+  };
+  document.querySelectorAll('[data-ext]').forEach(btn=>btn.addEventListener('click',()=>{
+    if(localPlayback || !rawMediaSource){ toast('External players only work with remote stream URLs'); return; }
+    const deepUrl=buildExternalPlayerUrl(btn.dataset.ext, rawMediaSource, rawMediaName||'Video');
+    if(!deepUrl){ toast('Unsupported stream URL'); return; }
+    const a=document.createElement('a');
+    a.href=deepUrl;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }));
+
+  ['loadstart','waiting','stalled'].forEach(e=>v.addEventListener(e,()=>{setLoading(true);if(e==='waiting')syncExternalAudio(false);}));
+  ['loadeddata','canplay','playing'].forEach(e=>v.addEventListener(e,()=>{setLoading(false);if(e==='playing')syncExternalAudio(false);}));
+  v.addEventListener('play',()=>{P.classList.add('playing');setIcons();wake();syncExternalAudio(true);if(rangeAudioSession)rangeAudioSession.pump?.();});
+  v.addEventListener('pause',()=>{P.classList.remove('playing','idle');setIcons();syncExternalAudio(false);});
+  ['seeked','ratechange'].forEach(e=>v.addEventListener(e,()=>{if(e==='seeked')onMkvRangeSeek();syncExternalAudio(e==='seeked');}));
+  v.addEventListener('timeupdate',()=>{
+    syncExternalAudio(false);
+    renderActiveSubtitleCue();
+    if(rangeAudioSession && !rangeAudioSession.aborted) rangeAudioSession.pump?.();
+    if(rangeSubSession && !rangeSubSession.aborted) rangeSubSession.checkAndLoad(v.currentTime||0);
+  });
+  v.addEventListener('volumechange',()=>{ if(activeAudio.kind!=='ext'){ playerMuted=v.muted; playerVolume=v.volume; $('vol').value=playerMuted?0:playerVolume; setIcons(); } });
+  v.addEventListener('webkitbeginfullscreen',()=>{ if(activeSubtitle.kind==='ext' && subtitleTracks[activeSubtitle.index]) subtitleTracks[activeSubtitle.index].track.mode='showing'; P.classList.remove('ext-subs'); });
+  v.addEventListener('webkitendfullscreen',()=>{ if(activeSubtitle.kind==='ext' && subtitleTracks[activeSubtitle.index]){ subtitleTracks[activeSubtitle.index].track.mode='hidden'; P.classList.add('ext-subs'); } });
+  v.addEventListener('error',()=>{
+    if(converting) return;
+    const er=v.error; const code=er&&er.code;
+    if(!localPlayback && !proxyTried && rawMediaSource && tryProxy()) return;
+    const msg=code===4?'Unsupported media response or codec.':code===2?'The network connection to the video failed.':'The video could not be loaded or decoded.';
+    fail('Can’t play this video',msg);
+    if(!isConvertedPlayback && (rawLocalFile || rawMediaSource)){
+      const knownLarge=ffProbeCache.data && !rawLocalFile && ffProbeCache.data.totalSize>MAX_WASM_DOWNLOAD;
+      if(!knownLarge) convertUnsupported(false);
+    }
+  });
+  v.addEventListener('ended',()=>{try{localStorage.removeItem(key);}catch{}P.classList.remove('playing');setIcons();syncExternalAudio(false);});
+  v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;toast('Resumed at '+fmt(t));}}catch{} updateAudioStage(); refreshChapters();refreshSubtitleTracks();refreshAudioTracks();paint();});
+  v.addEventListener('canplay',()=>{setLoading(false);$('fail').classList.add('hidden');updateAudioStage();});
+  setInterval(()=>{if(source&&!v.paused&&v.currentTime>5){try{localStorage.setItem(key,String(Math.floor(v.currentTime)));}catch{}}},3000);
+
+  function paint(){const d=v.duration||0,t=v.currentTime||0,p=d?Math.max(0,Math.min(100,t/d*100)):0;$('fill').style.width=p+'%';$('knob').style.left=p+'%';$('time').textContent=fmt(t)+' / '+fmt(d);let e=0;try{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t)e=Math.max(e,v.buffered.end(i));}catch{}$('buf').style.width=d?Math.min(100,e/d*100)+'%':'0%';}
+  ['timeupdate','progress','durationchange','loadedmetadata'].forEach(e=>v.addEventListener(e,paint));
+  const bar=$('bar');
+  const pos=e=>{const r=bar.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));};
+  function scrub(e, commit=false){
+    if(Number.isFinite(v.duration)){
+      v.currentTime=pos(e)*v.duration;
+      if(commit) syncExternalAudio(true);
+    }
+  }
+  bar.addEventListener('pointerdown',e=>{dragging=true;bar.classList.add('drag');bar.setPointerCapture?.(e.pointerId);scrub(e,false);wake();});
+  bar.addEventListener('pointermove',e=>{const p=pos(e);$('tip').style.left=p*100+'%';$('tip').textContent=fmt(p*(v.duration||0));if(dragging){scrub(e,false);wake();}});
+  ['pointerup','pointercancel'].forEach(e=>bar.addEventListener(e,ev=>{if(dragging){dragging=false;bar.classList.remove('drag');scrub(ev,true);}}));
+
+  P.addEventListener('pointerdown',e=>{
+    downWasIdle=P.classList.contains('idle') && !v.paused && !e.target.closest('.controls,.subs-panel,.audio-panel,.chapters-panel,.zoom-panel,.settings-panel,.lock-indicator');
+    if(pendingAudioUnlock && activeAudio.kind==='ext' && extAudio.src && !v.paused){
+      extAudio.play().then(()=>{ pendingAudioUnlock=false; }).catch(()=>{});
+    }
+    if(e.target.closest('.controls,.subs-panel,.audio-panel,.chapters-panel,.zoom-panel,.settings-panel')){ wake(); }
+  });
+  P.addEventListener('pointermove',e=>{ if(e.pointerType==='mouse') wake(); });
+  P.addEventListener('click',e=>{
+    if(locked || pinchActive || pinchJustEnded) return;
+    if(suppressClick){ suppressClick=false; return; }
+    if(e.target.closest('.controls,.subs-panel,.audio-panel,.chapters-panel,.zoom-panel,.settings-panel,.lock-indicator')) return;
+    if(hasOpenPanel()){ closePanels(); wake(); return; }
+    const wasIdle=downWasIdle;
+    downWasIdle=false;
+    const now=Date.now(),r=P.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
+    if(now-lastTap<240){
+      clearTimeout(tapTimer); lastTap=0;
+      if(x<.33){ seekBy(-10); flash('rl'); wake(); }
+      else if(x>.67){ seekBy(10); flash('rr'); wake(); }
+      else $('fs').click();
+    } else {
+      lastTap=now;
+      tapTimer=setTimeout(()=>{
+        if(wasIdle){ wake(); return; }
+        toggle();
+      },240);
+    }
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){closePanels();return;}
+    const tag=e.target.tagName;
+    if(!$('view').classList.contains('hidden')&&tag!=='INPUT'&&tag!=='BUTTON'&&tag!=='TEXTAREA'&&tag!=='SELECT'&&!e.target.isContentEditable){
+      switch(e.key.toLowerCase()){
+        case ' ':case 'k':e.preventDefault();toggle();break;
+        case 'arrowleft':e.preventDefault();seekBy(-5);break;
+        case 'arrowright':e.preventDefault();seekBy(5);break;
+        case 'j':seekBy(-10);break;
+        case 'l':seekBy(10);break;
+        case 'arrowup':e.preventDefault();playerVolume=Math.min(1,playerVolume+.1);playerMuted=false;applyAudioOutput();break;
+        case 'arrowdown':e.preventDefault();playerVolume=Math.max(0,playerVolume-.1);applyAudioOutput();break;
+        case 'm':playerMuted=!playerMuted;applyAudioOutput();break;
+        case 'f':$('fs').click();break;
+        default:return;
+      }
+      wake();
+    }
+  });
+  if(!document.pictureInPictureEnabled)$('pip').classList.add('hidden');
+
+  applyAudioOutput();
+  applyZoom(1,'fit');
+  const src=new URLSearchParams(location.search).get('url'); if(src)start(src); else $('open').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
