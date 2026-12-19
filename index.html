@@ -189,7 +189,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
 /* pro-player menus */
 .subs-panel,.audio-panel,.chapters-panel{width:min(320px,calc(100% - 20px));max-height:min(60vh,410px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:10px}
-.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px}.panel-title{font-weight:650;font-size:13px}.panel-close{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;width:28px;height:28px;border-radius:7px;cursor:pointer;display:grid;place-items:center}.panel-close:hover{background:rgba(255,255,255,.08);color:#fff}.panel-note{font-size:11.5px;color:var(--dim);padding:0 6px 6px;line-height:1.45}.panel-scan{padding:4px 6px 6px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px}.panel-title{font-weight:650;font-size:13px}.panel-close{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;width:28px;height:28px;border-radius:7px;cursor:pointer;display:grid;place-items:center}.panel-close:hover{background:rgba(255,255,255,.08);color:#fff}.panel-note{font-size:11.5px;color:var(--dim);padding:0 6px 6px;line-height:1.45}.panel-scan{padding:4px 6px 2px}.panel-scan:empty{display:none}
 .panel-input{width:100%;padding:9px 10px;margin:4px 0 8px;background:#0c0c0e;border:1px solid var(--line-strong);border-radius:8px;color:#fff;font:13px var(--body)}
 .menu-list{display:flex;flex-direction:column;gap:2px}.menu-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:transparent;color:#e4e4e7;padding:9px 10px;border-radius:8px;font:500 13px var(--body);cursor:pointer;text-align:left;touch-action:manipulation}.menu-choice:hover{background:rgba(255,255,255,.06)}.menu-choice.active{background:var(--red);color:#fff}.menu-choice small{color:var(--muted);flex:none}.menu-choice.active small{color:#fff}
 .mini-btn{border:1px solid var(--line-strong);background:#1b1b20;color:#e4e4e7;border-radius:8px;padding:7px 10px;font:500 12px var(--body);cursor:pointer;touch-action:manipulation}.mini-btn:hover{background:#232329}.mini-btn:disabled{opacity:.5;cursor:wait}.mini-btn.full{width:100%}
@@ -260,20 +260,20 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       <div class="lock-indicator">🔒 Controls locked · tap here to unlock</div>
       <div class="gesture-hint" id="gestureHint"></div>
       <div class="subs-panel hidden" id="subsPanel">
-        <div class="panel-head"><div class="panel-title">Subtitles & captions</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div class="panel-head"><div class="panel-title">Subtitles</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
         <div id="subsList" class="menu-list"></div>
         <div class="panel-note panel-scan" id="subScanStatus"></div>
-        <div class="panel-note">Supports WebVTT, SubRip (.srt), ASS/SSA, MicroDVD (.sub), HLS &amp; embedded tracks.</div>
-        <input id="subUrl" class="panel-input" placeholder="Subtitle .vtt / .srt / .ass URL">
-        <div class="panel-actions"><input id="subFile" type="file" accept=".vtt,.srt,.ass,.ssa,.txt,.sub,text/vtt,application/x-subrip" hidden><button class="mini-btn" id="subFileBtn" type="button">Add subtitle file</button><button class="mini-btn" id="subUrlBtn" type="button">Add URL</button></div>
+        <div class="panel-divider"></div>
+        <input id="subUrl" class="panel-input" placeholder="Subtitle URL">
+        <div class="panel-actions"><input id="subFile" type="file" accept=".vtt,.srt,.ass,.ssa,.txt,.sub,text/vtt,application/x-subrip" hidden><button class="mini-btn" id="subFileBtn" type="button">Add file</button><button class="mini-btn" id="subUrlBtn" type="button">Add URL</button></div>
       </div>
       <div class="audio-panel hidden" id="audioPanel">
-        <div class="panel-head"><div class="panel-title">Audio / language</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
+        <div class="panel-head"><div class="panel-title">Audio</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
         <div id="audioList" class="menu-list"></div>
         <div class="panel-note panel-scan" id="audioScanStatus"></div>
-        <div class="panel-note">Switch HLS, native, external, or embedded FFmpeg audio tracks.</div>
-        <input id="audioUrl" class="panel-input" placeholder="External audio URL (.mp3, .m4a, .aac, .ogg...)">
-        <div class="panel-actions"><input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.ape,.alac,.ac3,.dts" hidden><button class="mini-btn" id="audioFileBtn" type="button">Add audio file</button><button class="mini-btn" id="audioUrlBtn" type="button">Add URL</button></div>
+        <div class="panel-divider"></div>
+        <input id="audioUrl" class="panel-input" placeholder="Audio URL">
+        <div class="panel-actions"><input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.ape,.alac,.ac3,.dts" hidden><button class="mini-btn" id="audioFileBtn" type="button">Add file</button><button class="mini-btn" id="audioUrlBtn" type="button">Add URL</button></div>
       </div>
       <div class="chapters-panel hidden" id="chaptersPanel">
         <div class="panel-head"><div class="panel-title">Chapters</div><button class="panel-close" data-close-panels type="button" aria-label="Close">×</button></div>
@@ -353,7 +353,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       </div>
       <div class="view-footer">
         <span class="logo"><span>AIKU<span>PLAYER</span></span></span>
-        <small>Direct stream &amp; browser FFmpeg player</small>
+        <small>Aiku Stream</small>
       </div>
     </div>
   </section>
@@ -785,7 +785,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     if(ffmpeg) return ffmpeg;
     if(ffmpegLoading) return ffmpegLoading;
     ffmpegLoading=(async()=>{
-      onStatus?.('Loading FFmpeg WebAssembly engine…');
+      onStatus?.('Loading audio…');
       const [constCode, errorsCode, utilsCode, classesCodeRaw, workerCodeRaw, coreBuf, wasmBuf] = await Promise.all([
         fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/const.js'),
         fetchFFmpegAsset('/@ffmpeg/ffmpeg@0.12.15/dist/esm/errors.js'),
@@ -926,7 +926,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const cKey=currentMediaKey();
     if(mkvIndexCache.key===cKey) return mkvIndexCache.index;
 
-    onStatus?.('Reading MKV seek index…');
+    onStatus?.('Preparing audio…');
     let headRes=prefetchedHead || (remoteProbeInfo.key===cKey && remoteProbeInfo.headBuf?.length
       ? { buf:remoteProbeInfo.headBuf, total:remoteProbeInfo.totalSize }
       : await readSourceRange(0, 65535));
@@ -1165,7 +1165,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(/\.m3u8(?:$|[?#])/i.test(rawMediaSource)) throw new Error('HLS playlists expose tracks directly in hls.js.');
       let head=prefetchedHead;
       if(!head){
-        onStatus?.('Probing stream header (256 KB)…');
+        onStatus?.('Loading tracks…');
         head=await readSourceRange(0, 262143);
       }
       totalSize=head.total || head.buf.length;
@@ -1189,7 +1189,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         finally{ try{ await engine.deleteFile(probePath); }catch{} }
 
         if((!out.videoStreams.length && !out.audioStreams.length) && canRange && head.buf.length<2097152 && totalSize>head.buf.length){
-          onStatus?.('Expanding stream header probe (2 MB)…');
+          onStatus?.('Loading tracks…');
           const bigHead=await readSourceRange(0, Math.min(totalSize-1, 2097151));
           remoteProbeInfo={...remoteProbeInfo, headBuf:bigHead.buf};
           const bigPath='probe-head-2m.'+ext;
@@ -1199,7 +1199,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         }
 
         if((!out.videoStreams.length && !out.audioStreams.length) && canRange && totalSize>2097152){
-          onStatus?.('Checking end-of-file metadata…');
+          onStatus?.('Loading tracks…');
           const tailStart=Math.max(0, totalSize-4194304);
           const tail=await readSourceRange(tailStart, totalSize-1);
           const tailPath='probe-tail.'+ext;
@@ -1254,13 +1254,47 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
   function closePanels(except){['zoomPanel','settingsPanel','subsPanel','audioPanel','chaptersPanel'].forEach(id=>{if(id!==except)$(id).classList.add('hidden');});}
 
+  const LANG_NAMES={
+    hin:'Hindi',hi:'Hindi',eng:'English',en:'English',tam:'Tamil',ta:'Tamil',tel:'Telugu',te:'Telugu',
+    mal:'Malayalam',ml:'Malayalam',kan:'Kannada',kn:'Kannada',ben:'Bengali',bn:'Bengali',
+    mar:'Marathi',mr:'Marathi',pan:'Punjabi',pa:'Punjabi',guj:'Gujarati',gu:'Gujarati',
+    urd:'Urdu',ur:'Urdu',ori:'Odia',or:'Odia',asm:'Assamese',as:'Assamese',
+    jpn:'Japanese',ja:'Japanese',kor:'Korean',ko:'Korean',zho:'Chinese',chi:'Chinese',zh:'Chinese',
+    spa:'Spanish',es:'Spanish',fra:'French',fre:'French',fr:'French',deu:'German',ger:'German',de:'German',
+    ita:'Italian',it:'Italian',por:'Portuguese',pt:'Portuguese',rus:'Russian',ru:'Russian',
+    ara:'Arabic',ar:'Arabic',tur:'Turkish',tr:'Turkish',tha:'Thai',th:'Thai',
+    ind:'Indonesian',id:'Indonesian',vie:'Vietnamese',vi:'Vietnamese',nld:'Dutch',dut:'Dutch',nl:'Dutch',
+    pol:'Polish',pl:'Polish',swe:'Swedish',sv:'Swedish',und:''
+  };
+  function cleanLangName(code){
+    const k=String(code||'').trim().toLowerCase();
+    if(!k) return '';
+    return Object.prototype.hasOwnProperty.call(LANG_NAMES,k) ? LANG_NAMES[k] : k.toUpperCase();
+  }
+  function streamChannelBadge(s){
+    const ch=Number(s?.channels||0);
+    if(ch>=8) return '7.1';
+    if(ch>=6) return '5.1';
+    if(ch===2) return 'Stereo';
+    if(ch===1) return 'Mono';
+    return '';
+  }
   function streamLabel(s, fallbackPrefix){
-    const title=s.tags?.title||s.tags?.TITLE||'';
-    const lang=s.tags?.language||s.tags?.LANGUAGE||'';
-    const parts=[];
-    parts.push(title || (lang ? lang.toUpperCase() : (fallbackPrefix+' '+(s.streamOrder+1))));
-    if(title && lang && !title.toLowerCase().includes(lang.toLowerCase())) parts.push(lang.toUpperCase());
-    return parts.join(' · ');
+    const rawTitle=String(s.tags?.title||s.tags?.TITLE||'').trim();
+    const cleaned=rawTitle
+      .replace(/\[[^\]]*\]/g,' ')
+      .replace(/(?:https?:\/\/|www\.)\S+/gi,' ')
+      .replace(/^[\s\-_·|]+|[\s\-_·|]+$/g,'')
+      .replace(/\s+/g,' ')
+      .trim();
+    const lang=cleanLangName(s.tags?.language||s.tags?.LANGUAGE||'');
+    if(cleaned && lang){
+      if(cleaned.toLowerCase().includes(lang.toLowerCase())) return cleaned;
+      return `${lang} · ${cleaned}`;
+    }
+    if(cleaned) return cleaned;
+    if(lang) return lang;
+    return fallbackPrefix+' '+(s.streamOrder+1);
   }
 
   function stopRangeAudioSession(){
@@ -1400,11 +1434,12 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const canMse=Boolean(MSE && MSE.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'));
     const statusEl=$('audioScanStatus');
 
-    const label=streamLabel(stream,'Track')+' ('+(stream.codec_name||'audio').toUpperCase()+')';
+    const label=streamLabel(stream,'Audio');
+    const badge=streamChannelBadge(stream);
     let idx=extAudioSources.findIndex(x=>x.embeddedIndex===stream.index && x.isRangeStream);
     if(idx<0){
       idx=extAudioSources.length;
-      extAudioSources.push({label, url:'', isRangeStream:true, embeddedIndex:stream.index});
+      extAudioSources.push({label, badge, url:'', isRangeStream:true, embeddedIndex:stream.index});
     }
     activeAudio={kind:'ext',index:idx};
     refreshAudioTracks();
@@ -1539,7 +1574,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             session.prefetched=null;
             session.nextAbortController=null;
             endIdx=pf.endIdx; startOff=pf.startOff; endOff=pf.endOff;
-            if(statusEl) statusEl.textContent=`Syncing audio at ${fmt(cues[startIdx].time)} (${((endOff-startOff+1)/1048576).toFixed(1)} MB)…`;
+            if(statusEl && needImmediate) statusEl.textContent='Loading audio…';
             try{
               clusterBuf=await pf.promise;
             }catch(e){
@@ -1557,7 +1592,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             endIdx=Math.max(startIdx+1, win.b);
             startOff=cues[startIdx].clusterOffset;
             endOff=endIdx<cues.length ? cues[endIdx].clusterOffset-1 : total-1;
-            if(statusEl) statusEl.textContent=`Streaming audio at ${fmt(cues[startIdx].time)} (${((endOff-startOff+1)/1048576).toFixed(1)} MB)…`;
+            if(statusEl && needImmediate) statusEl.textContent='Loading audio…';
             session.abortController=new AbortController();
             clusterBuf=(await readSourceRange(startOff, endOff, session.abortController.signal)).buf;
           }
@@ -1635,7 +1670,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
               }
             }
             session.nextCueIdx=endIdx;
-            if(statusEl) statusEl.textContent=`Audio ready (${fmt(chunkRes.inPts0)}–${fmt(endIdx<cues.length?cues[endIdx].time:mkvIndex.duration)})`;
+            if(statusEl) statusEl.textContent='';
             if(audioSyncHold && isTimeInBuffered(extAudio, afterT, 0.5)){
               releaseAudioSyncGate(true);
             } else {
@@ -1648,7 +1683,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             extAudio.src=url;
             extAudio.load();
             session.nextCueIdx=endIdx;
-            if(statusEl) statusEl.textContent=`Audio ready (${fmt(chunkRes.inPts0)})`;
+            if(statusEl) statusEl.textContent='';
             if(audioSyncHold) releaseAudioSyncGate(true);
             else syncExternalAudio(true);
             break;
@@ -1657,7 +1692,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       }catch(e){
         if(e?.name!=='AbortError' && !session.aborted){
           const msg=e?.message||e?.type||'error';
-          if(statusEl) statusEl.textContent='Audio stream error: '+msg;
+          if(statusEl) statusEl.textContent='Audio unavailable: '+msg;
           toast('Audio error: '+msg);
           if(audioSyncHold) releaseAudioSyncGate(true);
         }
@@ -1667,7 +1702,6 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     };
 
     session.pump=pump;
-    toast('Streaming audio: '+label);
     pump();
   }
 
@@ -1722,7 +1756,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     let entry=subtitleTracks.find(t=>t.embeddedIndex===stream.index && t.isAddedTextTrack);
     if(!entry){
       const tt=v.addTextTrack('subtitles', lbl, srclang);
-      entry={label:lbl, track:tt, el:null, isAddedTextTrack:true, cueKeys:new Set(), embeddedIndex:stream.index, source:'FFmpeg stream'};
+      entry={label:lbl, track:tt, el:null, isAddedTextTrack:true, cueKeys:new Set(), embeddedIndex:stream.index, source:''};
       tt.addEventListener('cuechange',()=>renderActiveSubtitleCue());
       subtitleTracks.push(entry);
     }
@@ -1974,11 +2008,12 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         return blobUrl;
       });
       audioObjectUrls.push(result);
-      const label=streamLabel(stream,'Track')+' ('+(stream.codec_name||'audio').toUpperCase()+')';
+      const label=streamLabel(stream,'Audio');
+      const badge=streamChannelBadge(stream);
       const idx=extAudioSources.length;
-      extAudioSources.push({label, url:result, file:null, rawUrl:'', proxyUsed:false, transcoded:true, embeddedIndex:stream.index});
+      extAudioSources.push({label, badge, url:result, file:null, rawUrl:'', proxyUsed:false, transcoded:true, embeddedIndex:stream.index});
       extractedAudioCache.set(stream.index, idx);
-      if(statusEl) statusEl.textContent='Loaded: '+label;
+      if(statusEl) statusEl.textContent='';
       activateExternalAudio(idx);
       if(audioSyncHold) releaseAudioSyncGate(true);
     }catch(e){
@@ -1991,10 +2026,12 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   function refreshAudioTracks(){
     const box=$('audioList'); box.innerHTML=''; let count=0;
     const hasExt=extAudioSources.length>0;
-    if(hasExt){
+    const defEmbedded=embeddedAudioStreams[0];
+    const nativeDefaultUsable=!(defEmbedded && UNSUPPORTED_VIDEO_AUDIO_CODECS.has(defEmbedded.codec_name));
+    if(hasExt && nativeDefaultUsable){
       const def=document.createElement('button');
       def.className='menu-choice'+(activeAudio.kind==='default'?' active':'');
-      def.innerHTML='Default video audio <small>built-in</small>';
+      def.textContent='Original';
       def.onclick=()=>setDefaultAudio();
       box.appendChild(def);
       count++;
@@ -2004,14 +2041,16 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       audioTracks.forEach((a,i)=>{
         const b=document.createElement('button');
         b.className='menu-choice'+((activeAudio.kind!=='ext' && i===hls.audioTrack)?' active':'');
-        b.innerHTML=escapeHtml(a.name||a.lang||('Track '+(i+1)))+' <small>'+escapeHtml(a.lang||'HLS')+'</small>';
+        const lang=cleanLangName(a.lang||'');
+        const name=a.name||lang||('Audio '+(i+1));
+        b.innerHTML=escapeHtml(name)+(lang && lang!==name?' <small>'+escapeHtml(lang)+'</small>':'');
         b.onclick=()=>{
           stopRangeAudioSession();
           activeAudio={kind:'hls',index:i};
           applyAudioOutput();
           hls.audioTrack=i;
           refreshAudioTracks();
-          toast('Audio: '+(a.name||a.lang||('Track '+(i+1))));
+          toast('Audio: '+name);
         };
         box.appendChild(b); count++;
       });
@@ -2022,14 +2061,16 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         Array.from(tracks).forEach((a,i)=>{
           const b=document.createElement('button');
           b.className='menu-choice'+((activeAudio.kind!=='ext' && a.enabled)?' active':'');
-          b.innerHTML=escapeHtml(a.label||a.language||('Audio track '+(i+1)))+' <small>'+escapeHtml(a.language||'native')+'</small>';
+          const lang=cleanLangName(a.language||'');
+          const name=a.label||lang||('Audio '+(i+1));
+          b.innerHTML=escapeHtml(name)+(lang && lang!==name?' <small>'+escapeHtml(lang)+'</small>':'');
           b.onclick=()=>{
             stopRangeAudioSession();
             activeAudio={kind:'native',index:i};
             Array.from(tracks).forEach((t,n)=>t.enabled=n===i);
             applyAudioOutput();
             refreshAudioTracks();
-            toast('Audio: '+(a.label||a.language||('Track '+(i+1))));
+            toast('Audio: '+name);
           };
           box.appendChild(b); count++;
         });
@@ -2038,7 +2079,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     extAudioSources.forEach((a,i)=>{
       const b=document.createElement('button');
       b.className='menu-choice'+((activeAudio.kind==='ext' && activeAudio.index===i)?' active':'');
-      b.innerHTML=escapeHtml(a.label)+' <small>'+(a.isRangeStream?'FFmpeg stream':a.embeddedIndex!==undefined?'FFmpeg':'external')+'</small>';
+      const tag=a.badge||(a.embeddedIndex===undefined?'External':'');
+      b.innerHTML=escapeHtml(a.label)+(tag?' <small>'+escapeHtml(tag)+'</small>':'');
       b.onclick=()=>{
         if(a.isRangeStream){
           const st=embeddedAudioStreams.find(s=>s.index===a.embeddedIndex);
@@ -2052,12 +2094,12 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(extAudioSources.some(a=>a.isRangeStream && a.embeddedIndex===s.index)) return;
       const b=document.createElement('button');
       b.className='menu-choice';
-      const info=[s.codec_name?.toUpperCase(), s.channel_layout||(s.channels?s.channels+'ch':'')].filter(Boolean).join(' ');
-      b.innerHTML=escapeHtml(streamLabel(s,'Track'))+' <small>'+escapeHtml(info||'extract')+'</small>';
+      const badge=streamChannelBadge(s);
+      b.innerHTML=escapeHtml(streamLabel(s,'Audio'))+(badge?' <small>'+escapeHtml(badge)+'</small>':'');
       b.onclick=()=>extractAndPlayEmbeddedAudio(s);
       box.appendChild(b); count++;
     });
-    if(!count) box.innerHTML='<div class="panel-note">No alternate tracks exposed yet. Add an external audio file/URL or scan embedded tracks with FFmpeg below.</div>';
+    if(!count) box.innerHTML='<div class="panel-note">No audio tracks found.</div>';
   }
 
   function renderActiveSubtitleCue(){
@@ -2098,7 +2140,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     subtitleTracks.forEach((t,i)=>{
       const b=document.createElement('button');
       b.className='menu-choice'+((activeSubtitle.kind==='ext' && activeSubtitle.index===i)?' active':'');
-      b.innerHTML=escapeHtml(t.label)+' <small>'+escapeHtml(t.source||'sub')+'</small>';
+      const tag=t.source==='file'||t.source==='URL'?'External':'';
+      b.innerHTML=escapeHtml(t.label)+(tag?' <small>'+tag+'</small>':'');
       b.onclick=()=>setSubtitle('ext',i);
       box.appendChild(b);
     });
@@ -2107,8 +2150,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       const b=document.createElement('button');
       b.className='menu-choice';
       if(s.isBitmap) b.disabled=true;
-      const tag=s.isBitmap?'bitmap (unsupported)':((s.codec_name||'text').toUpperCase()+' · extract');
-      b.innerHTML=escapeHtml(streamLabel(s,'Sub'))+' <small>'+escapeHtml(tag)+'</small>';
+      const tag=s.isBitmap?'Unavailable':'';
+      b.innerHTML=escapeHtml(streamLabel(s,'Subtitle'))+(tag?' <small>'+tag+'</small>':'');
       if(!s.isBitmap) b.onclick=()=>extractEmbeddedSubtitle(s,true);
       box.appendChild(b);
     });
@@ -2327,7 +2370,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       });
       stream.extracted=true;
       const lbl=streamLabel(stream,'Subtitle');
-      addVttText(extracted.text, lbl, extracted.hint, 'FFmpeg');
+      addVttText(extracted.text, lbl, extracted.hint, 'embedded');
       if(!activate) setSubtitle('off',-1);
       if(statusEl) statusEl.textContent='Loaded subtitle: '+lbl;
     }catch(e){
@@ -2347,7 +2390,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(subStatus) subStatus.textContent=msg;
       if(audioSyncHold && $('audioSyncText')) $('audioSyncText').textContent=msg;
     };
-    setStatus('Loading FFmpeg & probing stream…');
+    setStatus('Loading tracks…');
     let prefetchedHead=null;
     let prefetchedMkvIndex=undefined;
     let prefetchedFirstChunk=null;
@@ -2409,16 +2452,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       refreshAudioTracks();
       refreshSubtitleTracks();
 
-      if(audioStatus){
-        audioStatus.textContent=embeddedAudioStreams.length
-          ? `Detected ${embeddedAudioStreams.length} embedded audio track(s)${probe.isLarge && probe.mkvIndex ? ' (Range streaming ready)' : ''}.`
-          : 'No embedded audio streams detected.';
-      }
-      if(subStatus){
-        subStatus.textContent=embeddedSubtitleStreams.length
-          ? `Detected ${embeddedSubtitleStreams.length} embedded subtitle track(s). Tap one above to load.`
-          : 'No embedded subtitle streams detected.';
-      }
+      if(audioStatus) audioStatus.textContent='';
+      if(subStatus) subStatus.textContent='';
 
       const defAudio=embeddedAudioStreams[0];
       if(defAudio && activeAudio.kind==='default' && UNSUPPORTED_VIDEO_AUDIO_CODECS.has(defAudio.codec_name)){
@@ -2436,8 +2471,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(prefetchedFirstChunk?.ac) try{ prefetchedFirstChunk.ac.abort(); }catch{}
       if(epoch!==mediaEpoch) return;
       if(audioSyncHold) releaseAudioSyncGate(true);
-      if(audioStatus) audioStatus.textContent='Track inspection unavailable: '+(e?.message||'error');
-      if(subStatus) subStatus.textContent='Track inspection unavailable: '+(e?.message||'error');
+      if(audioStatus) audioStatus.textContent='';
+      if(subStatus) subStatus.textContent='';
     }
   }
 
