@@ -641,39 +641,56 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const map={'video/mp4':'mp4','video/x-matroska':'mkv','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi','video/x-flv':'flv','video/x-ms-wmv':'wmv','video/mp2t':'ts','video/3gpp':'3gp','audio/mpeg':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/wav':'wav','audio/x-ms-wma':'wma','audio/ac3':'ac3'};
     return map[m]||'';
   }
-  let codecWarnTimer=null;
-  function checkUndecodableVideo(){
+  let codecWarnTimer=null, codecWarnFast=false;
+  function clearCodecWarn(){
     clearTimeout(codecWarnTimer);
+    codecWarnTimer=null;
+    codecWarnFast=false;
+    const f=$('fail');
+    if(f && f.dataset.codecWarn==='1'){
+      f.classList.add('hidden');
+      delete f.dataset.codecWarn;
+    }
+  }
+  function checkUndecodableVideo(){
     const isHls=/\.m3u8(?:$|[?#])/i.test(source);
     if(v.videoWidth>0){
-      if($('fail').dataset.codecWarn==='1'){
-        $('fail').classList.add('hidden');
-        delete $('fail').dataset.codecWarn;
-      }
+      clearCodecWarn();
+      return;
+    }
+    const f=$('fail');
+    if(f?.dataset.codecWarn==='1'){
+      if(!audioSyncHold) setLoading(false);
       return;
     }
     const vs=ffProbeCache.data?.videoStreams?.[0];
-    const is10bitHevc=Boolean(vs && vs.codec_name==='hevc' && /10/i.test(vs.pix_fmt||''));
+    const is10bitHevc=Boolean(vs && vs.codec_name==='hevc' && (/10/i.test(vs.pix_fmt||'') || /10/i.test(vs.profile||'')));
     const isLegacyUnsup=Boolean(vs && /^(mpeg2video|mpeg4|msmpeg4v[123]|wmv[123]|rv[1-4]0|vc1)$/i.test(vs.codec_name||''));
     const knownUnsup=is10bitHevc || isLegacyUnsup;
     if(converting || isHls || P.classList.contains('audio-only')) return;
-    if(!knownUnsup && v.readyState<2) return;
+    if(!knownUnsup && v.readyState<2 && !(v.readyState>=1 && !v.paused && !audioSyncHold)) return;
     if(knownUnsup && v.readyState<1) return;
     const looksVideo=mediaProbeKind==='video' || isVideoHint(rawMediaSource||source, currentLocalFileName||rawMediaName);
     if(!looksVideo) return;
+    // Keep an already-running timer unless upgrading to the faster known-unsupported check.
+    if(codecWarnTimer && !(knownUnsup && !codecWarnFast)) return;
+    clearTimeout(codecWarnTimer);
+    codecWarnFast=knownUnsup;
+    const delay=knownUnsup ? 1000 : (v.readyState>=2 ? 1500 : 4000);
     codecWarnTimer=setTimeout(()=>{
+      codecWarnTimer=null;
+      codecWarnFast=false;
       if(converting || v.videoWidth>0 || P.classList.contains('audio-only')) return;
       if(!audioSyncHold) setLoading(false);
-      const is10bit=vs && /10/i.test(vs.pix_fmt||'');
+      const is10bit=vs && (/10/i.test(vs.pix_fmt||'') || /10/i.test(vs.profile||''));
       const codecDesc=vs?.codec_name ? `${is10bit?'10-bit ':''}${vs.codec_name.toUpperCase()}` : (is10bit?'10-bit':'this');
-      const f=$('fail');
       f.dataset.codecWarn='1';
       f.classList.remove('hidden');
       const msg=vs?.codec_name
         ? `This video uses ${codecDesc}, which your browser cannot decode. Open it in VLC or MX Player below, or download the file.`
         : 'Your browser cannot decode the video track in this file. Open it in VLC or MX Player below, or download the file.';
       f.innerHTML='<b>Video not supported in this browser</b><div>'+escapeHtml(msg)+'</div>';
-    }, knownUnsup ? 1200 : 1500);
+    }, delay);
   }
   function updateAudioStage(){
     const hasMeta = v.readyState >= 1;
@@ -795,7 +812,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   }
 
   function fail(title,msg,details=true){
-    setLoading(false); const f=$('fail'); f.classList.remove('hidden');
+    setLoading(false); const f=$('fail'); delete f.dataset.codecWarn; f.classList.remove('hidden');
     const retryBtn=(!localPlayback && !proxyTried && rawMediaSource)?'<button class="btn ghost" style="margin-top:12px;margin-right:8px" onclick="window.__aikuRetry&&window.__aikuRetry()">Retry through proxy</button>':'';
     const convertLabel=isConvertedPlayback?'Re-encode video (FFmpeg)':'Convert / Fix playback (FFmpeg)';
     const convertBox=(rawMediaSource||rawLocalFile)?'<div class="transcode-box"><b>FFmpeg WebAssembly compatibility mode</b><div>Unsupported containers or codecs (MKV, AVI, AC3/DTS audio, WMA, etc.) can be remuxed or converted locally in your browser.</div><button class="btn" id="ffmpegConvertBtn" style="margin-top:11px" onclick="window.__aikuConvert&&window.__aikuConvert('+String(isConvertedPlayback)+')">'+convertLabel+'</button><div class="transcode-progress"><i id="transcodeBar"></i></div><div class="transcode-status" id="transcodeStatus"></div></div>':'';
@@ -2766,8 +2783,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     if(convertedObjectUrl){ try{ URL.revokeObjectURL(convertedObjectUrl); }catch{} convertedObjectUrl=''; }
     isConvertedPlayback=false;
     P.classList.remove('ext-subs','audio-only');
-    clearTimeout(codecWarnTimer);
-    delete $('fail').dataset.codecWarn;
+    clearCodecWarn();
     $('subtitleBadge').textContent='';
     if($('subScanStatus')) $('subScanStatus').textContent='';
     if($('audioScanStatus')) $('audioScanStatus').textContent='';
@@ -3056,7 +3072,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   ['loadeddata','canplay','playing'].forEach(e=>v.addEventListener(e,()=>{if(!audioSyncHold)setLoading(false);if(e==='playing')syncExternalAudio(false);}));
   v.addEventListener('play',()=>{
     if(audioSyncHold){ wantPlayWhenAudioReady=true; v.pause(); P.classList.add('audio-syncing'); setLoading(true); return; }
-    P.classList.add('playing');setIcons();wake();syncExternalAudio(true);if(rangeAudioSession)rangeAudioSession.pump?.();
+    P.classList.add('playing');setIcons();wake();syncExternalAudio(true);if(rangeAudioSession)rangeAudioSession.pump?.();checkUndecodableVideo();
   });
   v.addEventListener('pause',()=>{P.classList.remove('playing','idle');setIcons();syncExternalAudio(false);});
   ['seeked','ratechange'].forEach(e=>v.addEventListener(e,()=>{if(e==='seeked')onMkvRangeSeek();syncExternalAudio(e==='seeked');}));
