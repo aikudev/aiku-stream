@@ -389,24 +389,66 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   let toastTimer, hls=null, source='', rawMediaSource='', rawLocalFile=null, rawMediaName='', key='', idleTimer, lockHideTimer=null, lastTap=0, tapTimer=null, dragging=false, proxyTried=false, hlsProxy=false, localPlayback=false, localObjectUrl='', convertedObjectUrl='', zoom=1, fitMode='fit', panX=0, panY=0, panStart=null, pinchStart=null, pinchZoomStart=1, pinchActive=false, pinchJustEnded=false, suppressClick=false, suppressTimer=null, downWasIdle=false, qualityLevels=[], locked=false, mediaEpoch=0, pendingAudioUnlock=false;
   let subtitleTracks=[], subObjectUrls=[], activeSubtitle={kind:'off',index:-1}, embeddedSubtitleStreams=[];
   let audioTracks=[], extAudioSources=[], audioObjectUrls=[], activeAudio={kind:'default',index:-1}, embeddedAudioStreams=[], extractedAudioCache=new Map(), playerVolume=1, playerMuted=false;
-  let ffmpeg=null, ffmpegLoading=null, ffmpegQueue=Promise.resolve(), ffInputCache={key:'',path:'',mounted:false}, ffProbeCache={key:'',data:null}, converting=false, currentLocalFileName='', isConvertedPlayback=false;
+  let ffmpeg=null, ffmpegLoading=null, ffmpegBusy=false, ffmpegWaiters=[], ffInputCache={key:'',path:'',mounted:false}, ffProbeCache={key:'',data:null}, converting=false, currentLocalFileName='', isConvertedPlayback=false;
   let remoteProbeInfo={key:'',totalSize:0,acceptRanges:false,needsProxy:false,ext:'',headBuf:null}, mkvIndexCache={key:'',index:null};
   let rangeAudioSession=null, rangeSubSession=null, extAudioChunkOffset=null, extAudioUnlocked=false;
-  let audioSyncHold=false, wantPlayWhenAudioReady=false, audioSyncTimer=null, audioSkipTimer=null, savedResumeApplied=false;
+  let audioSyncHold=false, audioSyncDismissed=false, wantPlayWhenAudioReady=false, audioSyncTimer=null, audioSkipTimer=null, savedResumeApplied=false, userSeeked=false, metaFallbackTimer=null;
+  let scrubPct=0;
   const MKV_UNSUPPORTED_AUDIO_RE=/A_(?:EAC3|AC3|DTS|TRUEHD|MLP|ALAC|WMA|PCM\/)/i;
   const SILENT_WAV_URI='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  function fetchWithTimeout(url, opts={}, timeoutMs=15000, headersOnly=false){
+    const ac=new AbortController();
+    const extSig=opts.signal;
+    const onExtAbort=()=>ac.abort(extSig.reason);
+    if(extSig){
+      if(extSig.aborted) ac.abort(extSig.reason);
+      else extSig.addEventListener('abort', onExtAbort, { once:true });
+    }
+    const timer=setTimeout(()=>ac.abort(new DOMException('Request timeout','TimeoutError')), timeoutMs);
+    const cleanup=()=>{
+      clearTimeout(timer);
+      if(extSig) try{ extSig.removeEventListener('abort', onExtAbort); }catch{}
+    };
+    const p=fetch(url, { ...opts, signal:ac.signal });
+    if(headersOnly){
+      return p.then(r=>{ cleanup(); return r; }, e=>{ cleanup(); throw e; });
+    }
+    return p.then(r=>({ res:r, done:cleanup }), e=>{ cleanup(); throw e; });
+  }
+  async function fetchArrayBufferWithTimeout(url, opts={}, timeoutMs=20000){
+    const { res, done }=await fetchWithTimeout(url, opts, timeoutMs, false);
+    if(!res.ok && res.status!==206){ done(); return { res, buf:null }; }
+    try{
+      const buf=await res.arrayBuffer();
+      return { res, buf };
+    }finally{ done(); }
+  }
+  function findBufferedSegmentNear(el, t, tol=0.05){
+    try{
+      for(let i=0;i<el.buffered.length;i++){
+        const start=el.buffered.start(i), end=el.buffered.end(i);
+        if(t>=start-tol && t<=end-0.05) return { start, end };
+      }
+    }catch{}
+    return null;
+  }
   function detectUnsupportedAudioInMkvHead(u8){
     if(!u8 || u8.length<32 || u8[0]!==0x1a || u8[1]!==0x45 || u8[2]!==0xdf || u8[3]!==0xa3) return false;
-    const headStr=new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 8192)));
+    const headStr=new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 65536)));
     return MKV_UNSUPPORTED_AUDIO_RE.test(headStr);
   }
-  function setAudioSyncGate(msg='Syncing audio…'){
+  function setAudioSyncGate(msg='Syncing audio…', opts={}){
+    const { force=false, isInitial=false }=opts;
+    if(audioSyncDismissed && !force){
+      if($('audioScanStatus') && msg) $('audioScanStatus').textContent=msg;
+      return;
+    }
     if(!audioSyncHold){
       audioSyncHold=true;
       if(!v.paused){
         wantPlayWhenAudioReady=true;
         v.pause();
-        if(v.currentTime>0 && v.currentTime<3 && !savedResumeApplied){
+        if(isInitial && v.currentTime>0 && v.currentTime<3 && !savedResumeApplied && !userSeeked){
           try{ v.currentTime=0; }catch{}
         }
       }
@@ -414,7 +456,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       clearTimeout(audioSkipTimer);
       audioSkipTimer=setTimeout(()=>{ if(audioSyncHold && $('audioSkipBtn')) $('audioSkipBtn').classList.remove('hidden'); }, 2500);
       clearTimeout(audioSyncTimer);
-      audioSyncTimer=setTimeout(()=>{ if(audioSyncHold) releaseAudioSyncGate(true); }, 20000);
+      audioSyncTimer=setTimeout(()=>{
+        if(audioSyncHold){
+          audioSyncDismissed=true;
+          releaseAudioSyncGate(true);
+          toast('Audio is taking longer — playing muted while it loads');
+        }
+      }, 20000);
     }
     if($('audioSyncText')) $('audioSyncText').textContent=msg;
     P.classList.add('audio-syncing');
@@ -428,11 +476,14 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     wantPlayWhenAudioReady=false;
     P.classList.remove('audio-syncing');
     if($('audioSkipBtn')) $('audioSkipBtn').classList.add('hidden');
-    setLoading(false);
+    if(v.readyState>=3 || (v.paused && v.readyState>=1) || $('fail')?.dataset.codecWarn==='1') setLoading(false);
     if(shouldResume){
-      if(rangeAudioSession && isTimeInBuffered(extAudio, v.currentTime||0, 0.5)){
+      const t=v.currentTime||0;
+      const seg=rangeAudioSession ? findBufferedSegmentNear(extAudio, t, 0.5) : null;
+      if(rangeAudioSession && seg){
         if(extAudio.readyState>=1){
-          try{ extAudio.currentTime=Math.max(0, v.currentTime||0); }catch{}
+          const clamped=Math.max(seg.start, Math.min(Math.max(seg.start, seg.end-0.05), t));
+          try{ extAudio.currentTime=clamped; }catch{}
         }
         extAudio.play().then(()=>{ pendingAudioUnlock=false; extAudioUnlocked=true; }).catch(err=>{
           if(err?.name==='NotAllowedError' && !pendingAudioUnlock){
@@ -577,9 +628,6 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       const ct=(res.headers.get('content-type')||'').toLowerCase();
       if(ct.startsWith('audio/')) mediaProbeKind='audio';
       else if(ct.startsWith('video/') && !mediaProbeKind) mediaProbeKind='video';
-      if((/\.mkv(?:$|[?#])/i.test(rawMediaName) || ct==='video/x-matroska') && !ffProbeCache.data && !audioSyncHold && !rangeAudioSession){
-        setAudioSyncGate('Checking audio…');
-      }
       updateAudioStage();
       updateMediaMetaUI();
       return total>0;
@@ -588,7 +636,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       for(const target of [u, proxyUrl(u)]){
         if(rawMediaSource!==u || ac.signal.aborted) return;
         try{
-          const r=await fetch(target, { method:'HEAD', signal:ac.signal });
+          const r=await fetchWithTimeout(target, { method:'HEAD', signal:ac.signal }, 8000, true);
           if(r.ok && applyHeaders(r)){
             if(target!==u){
               const cKey=currentMediaKey();
@@ -607,7 +655,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         const onAbort=()=>reqAc.abort();
         ac.signal.addEventListener('abort', onAbort, { once:true });
         try{
-          const r=await fetch(target, { headers:{ Range:'bytes=0-1' }, signal:reqAc.signal });
+          const r=await fetchWithTimeout(target, { headers:{ Range:'bytes=0-1' }, signal:reqAc.signal }, 8000, true);
           if(r.ok || r.status===206){
             if(target!==u){
               const cKey=currentMediaKey();
@@ -626,6 +674,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             try{ reqAc.abort(); }catch{}
           }
         }catch{}
+        finally{ ac.signal.removeEventListener('abort', onAbort); }
       }
     }finally{
       if(rawMediaSource===u && !mediaMetaSettled){
@@ -723,17 +772,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   }
 
   function isTimeInBuffered(el, t, tol=0.05){
-    try{
-      for(let i=0;i<el.buffered.length;i++){
-        if(t>=el.buffered.start(i)-tol && t<=el.buffered.end(i)-0.05) return true;
-      }
-    }catch{}
-    return false;
+    return Boolean(findBufferedSegmentNear(el, t, tol));
   }
 
   function syncExternalAudio(forceSeek=false){
     if(activeAudio.kind!=='ext' || !extAudio.src || extAudio.src===SILENT_WAV_URI) return;
     const baseRate=v.playbackRate||1;
+    const vBuffering=!P.classList.contains('audio-only') && $('fail')?.dataset.codecWarn!=='1' && (v.seeking || v.readyState<3);
     if(extAudioChunkOffset!==null){
       const relTime=(v.currentTime||0)-extAudioChunkOffset;
       if(relTime<0 || (Number.isFinite(extAudio.duration) && relTime>extAudio.duration+0.3)){
@@ -747,57 +792,60 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         if(forceSeek || absDiff>0.65){
           extAudio.playbackRate=baseRate;
           try{ extAudio.currentTime=Math.max(0,relTime); }catch{}
-        } else if(!v.paused && absDiff>0.12){
+        } else if(!v.paused && !vBuffering && absDiff>0.12){
           extAudio.playbackRate=baseRate*(diff>0?1.04:0.96);
         } else if(absDiff<0.08){
           extAudio.playbackRate=baseRate;
         }
       }
     } else if(extAudio.readyState>=1 && Number.isFinite(v.currentTime)){
-      if(rangeAudioSession && !isTimeInBuffered(extAudio, v.currentTime, 0.5)){
-        // Bridge tiny seams (<= 0.45s) between MSE audio segments without pausing.
-        let bridged=false;
-        try{
-          for(let i=0;i<extAudio.buffered.length;i++){
-            const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
-            if(bs>v.currentTime && bs-v.currentTime<=0.45 && be-bs>0.1){
-              if(!extAudio.seeking) try{ extAudio.currentTime=bs; }catch{}
-              bridged=true;
-              break;
+      let activeSeg=null;
+      if(rangeAudioSession){
+        activeSeg=findBufferedSegmentNear(extAudio, v.currentTime, 0.5);
+        if(!activeSeg){
+          // Bridge tiny seams (<= 0.45s) between MSE audio segments without pausing.
+          let bridged=false;
+          try{
+            for(let i=0;i<extAudio.buffered.length;i++){
+              const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
+              if(bs>v.currentTime && bs-v.currentTime<=0.45 && be-bs>0.1){
+                if(!extAudio.seeking) try{ extAudio.currentTime=bs; }catch{}
+                activeSeg={ start:bs, end:be };
+                bridged=true;
+                break;
+              }
             }
+          }catch{}
+          if(!bridged){
+            if(!extAudio.paused) extAudio.pause();
+            extAudio.playbackRate=baseRate;
+            rangeAudioSession.pump?.();
+            return;
           }
-        }catch{}
-        if(!bridged){
-          if(!extAudio.paused) extAudio.pause();
-          extAudio.playbackRate=baseRate;
-          rangeAudioSession.pump?.();
-          return;
         }
       }
       if(!extAudio.seeking){
-        const diff=v.currentTime-(extAudio.currentTime||0);
+        const curExt=extAudio.currentTime||0;
+        const diff=v.currentTime-curExt;
         const absDiff=Math.abs(diff);
-        if(forceSeek || absDiff>0.65){
+        // Never leave audio parked just before the start of the active buffered segment.
+        const stuckBeforeSeg=Boolean(activeSeg && curExt<activeSeg.start-0.02);
+        if(forceSeek || stuckBeforeSeg || absDiff>0.65){
           extAudio.playbackRate=baseRate;
           let targetT=v.currentTime;
-          if(rangeAudioSession){
-            try{
-              for(let i=0;i<extAudio.buffered.length;i++){
-                const bs=extAudio.buffered.start(i), be=extAudio.buffered.end(i);
-                if(targetT>=bs-0.5 && targetT<=be-0.02){ targetT=Math.max(bs, targetT); break; }
-              }
-            }catch{}
+          if(activeSeg){
+            targetT=Math.max(activeSeg.start, Math.min(Math.max(activeSeg.start, activeSeg.end-0.05), targetT));
           }
           const maxT=Number.isFinite(extAudio.duration)?Math.max(0,extAudio.duration-0.05):targetT;
           try{ extAudio.currentTime=Math.max(0,Math.min(targetT,maxT)); }catch{}
-        } else if(!v.paused && absDiff>0.12){
+        } else if(!v.paused && !vBuffering && absDiff>0.12){
           extAudio.playbackRate=baseRate*(diff>0?1.04:0.96);
         } else if(absDiff<0.08){
           extAudio.playbackRate=baseRate;
         }
       }
     }
-    if(!v.paused && !v.ended){
+    if(!v.paused && !v.ended && !vBuffering){
       if(extAudio.paused && (!rangeAudioSession || isTimeInBuffered(extAudio, v.currentTime, 0.5))){
         extAudio.play().then(()=>{ pendingAudioUnlock=false; extAudioUnlocked=true; }).catch(err=>{
           if(err?.name==='NotAllowedError' && !pendingAudioUnlock){
@@ -842,9 +890,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     let lastErr;
     for(const url of candidates){
       try{
-        const r=await fetch(url);
-        if(!r.ok){ lastErr=new Error('HTTP '+r.status+' loading '+pkgPath); continue; }
-        const buf=await r.arrayBuffer();
+        const { res:r, buf }=await fetchArrayBufferWithTimeout(url, {}, 30000);
+        if(!r.ok || !buf){ lastErr=new Error('HTTP '+r.status+' loading '+pkgPath); continue; }
         if(typeof caches!=='undefined'){
           try{
             const cache=await caches.open(FFMPEG_CACHE_NAME);
@@ -902,11 +949,26 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     catch(e){ ffmpegLoading=null; throw e; }
   }
 
-  function withFFmpegLock(task){
-    const run=()=>task();
-    const p=ffmpegQueue.then(run, run);
-    ffmpegQueue=p.catch(()=>{});
-    return p;
+  function withFFmpegLock(task, priority=0){
+    return new Promise((resolve, reject)=>{
+      const entry={ task, priority, resolve, reject };
+      // Insert in descending priority order, preserving FIFO within same priority.
+      let idx=ffmpegWaiters.length;
+      for(let i=0;i<ffmpegWaiters.length;i++){
+        if(priority>ffmpegWaiters[i].priority){ idx=i; break; }
+      }
+      ffmpegWaiters.splice(idx, 0, entry);
+      drainFFmpegQueue();
+    });
+  }
+  function drainFFmpegQueue(){
+    if(ffmpegBusy || !ffmpegWaiters.length) return;
+    ffmpegBusy=true;
+    const next=ffmpegWaiters.shift();
+    Promise.resolve().then(next.task).then(next.resolve, next.reject).finally(()=>{
+      ffmpegBusy=false;
+      drainFFmpegQueue();
+    });
   }
 
   async function clearFFmpegSource(engine){
@@ -931,14 +993,16 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     let res = null;
     if(!useProxyFirst){
       try{
-        const r = await fetch(rawMediaSource, { headers: hdrs, signal });
+        const r = await fetchWithTimeout(rawMediaSource, { headers: hdrs, signal }, 12000, true);
         if(r.ok || r.status===206) res = r;
-      }catch{}
+      }catch(e){
+        if(signal?.aborted) throw e;
+      }
     }
     if(!res){
       if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:true,ext:'',headBuf:null};
       else remoteProbeInfo.needsProxy=true;
-      res = await fetch(proxyUrl(rawMediaSource), { headers: hdrs, signal });
+      res = await fetchWithTimeout(proxyUrl(rawMediaSource), { headers: hdrs, signal }, 20000, true);
     }
     if(!res.ok && res.status!==206) throw new Error('Range request failed (HTTP '+res.status+')');
     const cr=res.headers.get('content-range')||'';
@@ -965,8 +1029,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     while(len<=8 && !(b&m)){ len++; m>>=1; }
     if(len>8 || pos+len>u8.length) return null;
     let val=mask?(b&(m-1)):b;
-    for(let i=1;i<len;i++) val=val*256+u8[pos+i];
-    return {val, len};
+    let allOnes=mask && ((b&(m-1))===(m-1));
+    for(let i=1;i<len;i++){
+      const x=u8[pos+i];
+      if(x!==0xff) allOnes=false;
+      val=val*256+x;
+    }
+    return {val, len, unknown:allOnes};
   }
   function ebmlUint(u8, pos, len){ let v=0; for(let i=0;i<len;i++) v=v*256+u8[pos+i]; return v; }
   function ebmlFloat(u8, pos, len){
@@ -976,7 +1045,37 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     return 0;
   }
 
-  function parseMkvClusterTimestamp(clusterBuf, tcScale=1000000, fallbackTime=0){
+  function parseMkvAudioTrackNumbers(headerBytes){
+    const nums=[];
+    if(!headerBytes || headerBytes.length<12) return nums;
+    let p=0;
+    while(p<headerBytes.length-4){
+      const id=ebmlVint(headerBytes, p, false); if(!id) break;
+      const sz=ebmlVint(headerBytes, p+id.len, true); if(!sz) break;
+      const hex=id.val.toString(16), body=p+id.len+sz.len;
+      if(hex==='18538067' || hex==='1654ae6b'){ p=body; continue; }
+      if(hex==='ae' && !sz.unknown){
+        const end=Math.min(headerBytes.length, body+sz.val);
+        let q=body, trackNum=0, trackType=0;
+        while(q<end-2){
+          const qid=ebmlVint(headerBytes, q, false); if(!qid) break;
+          const qsz=ebmlVint(headerBytes, q+qid.len, true); if(!qsz || qsz.unknown) break;
+          const qHex=qid.val.toString(16), qBody=q+qid.len+qsz.len;
+          if(qHex==='d7') trackNum=ebmlUint(headerBytes, qBody, qsz.val);
+          else if(qHex==='83') trackType=ebmlUint(headerBytes, qBody, qsz.val);
+          q=qBody+qsz.val;
+        }
+        if(trackType===2 && trackNum>0) nums.push(trackNum);
+        p=end;
+        continue;
+      }
+      if(hex==='1f43b675' || sz.unknown) break;
+      p=body+sz.val;
+    }
+    return nums;
+  }
+
+  function parseMkvClusterTimestamp(clusterBuf, tcScale=1000000, fallbackTime=0, targetTrackNum=0){
     if(!clusterBuf || clusterBuf.length<8) return fallbackTime;
     let p=0;
     if(clusterBuf[0]===0x1f && clusterBuf[1]===0x43 && clusterBuf[2]===0xb6 && clusterBuf[3]===0x75){
@@ -984,19 +1083,46 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       if(!csz) return fallbackTime;
       p=4+csz.len;
     }
-    const limit=Math.min(clusterBuf.length-2, p+96);
+    let clusterTs=null;
+    const limit=Math.min(clusterBuf.length-4, p+(targetTrackNum?8192:96));
     while(p<limit){
       const id=ebmlVint(clusterBuf, p, false); if(!id) break;
-      const sz=ebmlVint(clusterBuf, p+id.len, true); if(!sz) break;
+      const sz=ebmlVint(clusterBuf, p+id.len, true); if(!sz || sz.unknown) break;
       const hex=id.val.toString(16), body=p+id.len+sz.len;
       if(hex==='e7'){
-        if(body+sz.val<=clusterBuf.length) return ebmlUint(clusterBuf, body, sz.val)*tcScale/1e9;
+        if(body+sz.val<=clusterBuf.length){
+          clusterTs=ebmlUint(clusterBuf, body, sz.val);
+          if(!targetTrackNum) return clusterTs*tcScale/1e9;
+        } else break;
+      } else if(hex==='a3' && targetTrackNum && clusterTs!==null && body+4<=clusterBuf.length){
+        const tr=ebmlVint(clusterBuf, body, true);
+        if(tr && tr.val===targetTrackNum && body+tr.len+2<=clusterBuf.length){
+          const raw=(clusterBuf[body+tr.len]<<8)|clusterBuf[body+tr.len+1];
+          const rel=raw>=32768?raw-65536:raw;
+          return Math.max(0, (clusterTs+rel)*tcScale/1e9);
+        }
+      } else if(hex==='a0' && targetTrackNum && clusterTs!==null){
+        let q=body, qEnd=Math.min(clusterBuf.length-4, body+sz.val);
+        while(q<qEnd){
+          const qid=ebmlVint(clusterBuf, q, false); if(!qid) break;
+          const qsz=ebmlVint(clusterBuf, q+qid.len, true); if(!qsz || qsz.unknown) break;
+          const qBody=q+qid.len+qsz.len;
+          if(qid.val.toString(16)==='a1' && qBody+4<=clusterBuf.length){
+            const tr=ebmlVint(clusterBuf, qBody, true);
+            if(tr && tr.val===targetTrackNum && qBody+tr.len+2<=clusterBuf.length){
+              const raw=(clusterBuf[qBody+tr.len]<<8)|clusterBuf[qBody+tr.len+1];
+              const rel=raw>=32768?raw-65536:raw;
+              return Math.max(0, (clusterTs+rel)*tcScale/1e9);
+            }
+          }
+          q=qBody+qsz.val;
+        }
+      } else if(!targetTrackNum && (hex==='a0' || hex==='a3')){
         break;
       }
-      if(hex==='a0' || hex==='a3') break;
       p=body+sz.val;
     }
-    return fallbackTime;
+    return clusterTs!==null ? (clusterTs*tcScale/1e9) : fallbackTime;
   }
 
   async function parseMkvRangeIndex(onStatus, prefetchedHead=null){
@@ -1035,6 +1161,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           continue;
         }
         else if(hex==='1f43b675'){ firstCluster=p; break; }
+        if(sz.unknown) break;
         p=body+sz.val;
       }
       return {segDataStart, firstCluster, cuesPos, tcScale, duration: durationTicks ? (durationTicks*tcScale/1e9) : 0};
@@ -1058,7 +1185,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const cues=[];
     let cp=0;
     const cid=ebmlVint(cuesBuf,cp,false), csz=cid&&ebmlVint(cuesBuf,cp+cid.len,true);
-    if(!cid || !csz || cid.val.toString(16)!=='1c53bb6b'){
+    if(!cid || !csz || csz.unknown || cid.val.toString(16)!=='1c53bb6b'){
       mkvIndexCache={key:cKey, index:null};
       return null;
     }
@@ -1104,7 +1231,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       return null;
     }
     cues.sort((a,b)=>a.clusterOffset-b.clusterOffset);
-    const index={ headerBytes, cues, total, duration: meta.duration || (cues[cues.length-1].time+15), tcScale: meta.tcScale, segDataStart: meta.segDataStart };
+    const audioTrackNumbers=parseMkvAudioTrackNumbers(headerBytes);
+    const index={ headerBytes, cues, total, duration: meta.duration || (cues[cues.length-1].time+15), tcScale: meta.tcScale, segDataStart: meta.segDataStart, audioTrackNumbers };
     mkvIndexCache={key:cKey, index};
     return index;
   }
@@ -1144,12 +1272,12 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const useProxy=proxyTried || (remoteProbeInfo.key===currentKey && remoteProbeInfo.needsProxy);
     if(!useProxy){
       try{
-        const r=await fetch(rawMediaSource,{headers:{Accept:'video/*,audio/*,*/*'}});
+        const r=await fetchWithTimeout(rawMediaSource,{headers:{Accept:'video/*,audio/*,*/*'}},15000,true);
         if(r.ok) response=r;
       }catch{}
     }
     if(!response){
-      response=await fetch(proxyUrl(rawMediaSource),{headers:{Accept:'video/*,audio/*,*/*'}});
+      response=await fetchWithTimeout(proxyUrl(rawMediaSource),{headers:{Accept:'video/*,audio/*,*/*'}},20000,true);
     }
     if(!response.ok) throw new Error('Could not download source ('+response.status+').');
     const cl=Number(response.headers.get('content-length')||0);
@@ -1308,9 +1436,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     const useProxy = hlsProxy;
     if(window.Hls && Hls.isSupported()){
       const cfg={enableWorker:true,lowLatencyMode:false,backBufferLength:90};
+      let netRetries=0, mediaRetries=0;
       if(useProxy){ cfg.xhrSetup=(xhr,url)=>{ xhr.open('GET','/api/proxy?url='+encodeURIComponent(url),true); }; }
       hls=new Hls(cfg); hls.loadSource(u); hls.attachMedia(v);
-      hls.on(Hls.Events.MANIFEST_PARSED,()=>{ setLoading(false); qualityLevels=hls.levels||[]; $('qualityValue').textContent=qualityLevels.length?'Auto':'Auto'; refreshAudioTracks(); refreshSubtitleTracks(); });
+      hls.on(Hls.Events.MANIFEST_PARSED,()=>{ netRetries=0; mediaRetries=0; setLoading(false); qualityLevels=hls.levels||[]; $('qualityValue').textContent='Auto'; refreshAudioTracks(); refreshSubtitleTracks(); });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,()=>refreshAudioTracks());
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED,()=>refreshAudioTracks());
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>refreshSubtitleTracks());
@@ -1320,8 +1449,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         if(!hlsProxy && !proxyTried){
           proxyTried=true; hlsProxy=true; destroyHls(); toast('Direct HLS failed — trying streaming proxy'); setLoading(true); makeHls(source); return;
         }
-        if(d.type===Hls.ErrorTypes.NETWORK_ERROR){ try{hls.startLoad();}catch{} }
-        else if(d.type===Hls.ErrorTypes.MEDIA_ERROR){ try{hls.recoverMediaError();}catch{} }
+        if(d.type===Hls.ErrorTypes.NETWORK_ERROR && netRetries<3){ netRetries++; try{hls.startLoad();}catch{} }
+        else if(d.type===Hls.ErrorTypes.MEDIA_ERROR && mediaRetries<3){ mediaRetries++; try{hls.recoverMediaError();}catch{} }
         else fail('HLS playback failed',d.details||'The stream could not be loaded.');
       });
       return true;
@@ -1434,56 +1563,115 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     while(b<cues.length){
       const dt=cues[b].time-cues[a].time;
       const db=cues[b].clusterOffset-cues[a].clusterOffset;
-      if(b>a+1 && (dt>=targetSec || db>=maxBytes)) break;
+      if(b>a && (dt>=targetSec || db>=maxBytes)) break;
       if(dt>=targetSec*2 || db>=maxBytes*1.5) break;
       b++;
     }
     return { a, b };
   }
 
-  function appendBufferAsync(sb, data, tsOffset){
+  function appendBufferAsync(sb, data, tsOffset, ms=null, isAborted=null){
     return new Promise((resolve, reject)=>{
-      const go=()=>{
-        const onEnd=()=>{ cleanup(); resolve(); };
-        const onErr=e=>{ cleanup(); reject(e||new Error('SourceBuffer error')); };
-        const cleanup=()=>{ sb.removeEventListener('updateend', onEnd); sb.removeEventListener('error', onErr); };
+      let finished=false, timer=null;
+      const done=(err)=>{
+        if(finished) return;
+        finished=true;
+        clearTimeout(timer);
+        sb.removeEventListener('updateend', onReady);
+        sb.removeEventListener('updateend', onEnd);
+        sb.removeEventListener('error', onErr);
+        if(err) reject(err); else resolve();
+      };
+      const onEnd=()=>done(null);
+      const onErr=e=>done(e||new Error('SourceBuffer error'));
+      const onReady=()=>{
+        if(finished) return;
+        if(isAborted?.() || (ms && ms.readyState!=='open')){ done(new DOMException('Aborted','AbortError')); return; }
+        sb.removeEventListener('updateend', onReady);
         sb.addEventListener('updateend', onEnd);
         sb.addEventListener('error', onErr);
         try{
           if(tsOffset!==null && tsOffset!==undefined) sb.timestampOffset=tsOffset;
           sb.appendBuffer(data);
-        }catch(e){ cleanup(); reject(e); }
+        }catch(e){ done(e); }
       };
-      if(!sb.updating) go();
-      else sb.addEventListener('updateend', go, { once: true });
+      if(isAborted?.() || (ms && ms.readyState!=='open')){ reject(new DOMException('Aborted','AbortError')); return; }
+      timer=setTimeout(()=>done(new Error('SourceBuffer append timeout')), 5000);
+      if(!sb.updating) onReady();
+      else sb.addEventListener('updateend', onReady);
     });
   }
 
-  function removeBufferAsync(sb, start, end){
+  function removeBufferAsync(sb, start, end, ms=null, isAborted=null){
     if(end<=start) return Promise.resolve();
     return new Promise(resolve=>{
-      const go=()=>{
-        const done=()=>{ sb.removeEventListener('updateend',done); sb.removeEventListener('error',done); resolve(); };
-        sb.addEventListener('updateend',done); sb.addEventListener('error',done);
+      let finished=false, timer=null;
+      const done=()=>{
+        if(finished) return;
+        finished=true;
+        clearTimeout(timer);
+        sb.removeEventListener('updateend', onReady);
+        sb.removeEventListener('updateend', done);
+        sb.removeEventListener('error', done);
+        resolve();
+      };
+      const onReady=()=>{
+        if(finished) return;
+        if(isAborted?.() || (ms && ms.readyState!=='open')){ done(); return; }
+        sb.removeEventListener('updateend', onReady);
+        sb.addEventListener('updateend', done);
+        sb.addEventListener('error', done);
         try{ sb.remove(start, end); }catch{ done(); }
       };
-      if(!sb.updating) go();
-      else sb.addEventListener('updateend', go, { once: true });
+      if(isAborted?.() || (ms && ms.readyState!=='open')){ resolve(); return; }
+      timer=setTimeout(done, 4000);
+      if(!sb.updating) onReady();
+      else sb.addEventListener('updateend', onReady);
     });
   }
 
   async function extractRangeSliceSubs(engine, slicePath, sliceEpoch){
     if(!rangeSubSession || rangeSubSession.aborted) return;
+    if(rangeAudioSession && (rangeAudioSession.aborted || rangeAudioSession.epoch!==sliceEpoch)) return;
     const subStream=rangeSubSession.stream;
     const outName='range-sub.vtt';
     try{
-      const rc=await engine.exec(['-i',slicePath,'-map','0:'+subStream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
-      if(rc===0 && (!rangeSubSession || !rangeSubSession.aborted)){
+      const rc=await engine.exec(['-fflags','+discardcorrupt','-probesize','1048576','-analyzeduration','1000000','-i',slicePath,'-map','0:'+subStream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
+      if(rc===0 && rangeSubSession && !rangeSubSession.aborted){
         const bytes=await engine.readFile(outName);
         const vtt=new TextDecoder('utf-8').decode(bytes).replace(/\\h/g,' ');
         ingestVttIntoTrack(rangeSubSession.trackEntry, vtt);
       }
     }catch{}finally{ try{ await engine.deleteFile(outName); }catch{} }
+  }
+
+  function readMp4FirstTfdtSec(u8){
+    if(!u8 || u8.length<32) return 0;
+    const dv=new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let timescale=0, tfdt=null;
+    const scan=(start, end)=>{
+      let p=start;
+      while(p+8<=end){
+        let sz=dv.getUint32(p, false);
+        const type=String.fromCharCode(u8[p+4], u8[p+5], u8[p+6], u8[p+7]);
+        let hdr=8;
+        if(sz===1 && p+16<=end){ sz=Number(dv.getBigUint64(p+8, false)); hdr=16; }
+        else if(sz===0) sz=end-p;
+        if(sz<hdr || p+sz>end) break;
+        if(type==='moov' || type==='trak' || type==='mdia' || type==='moof' || type==='traf'){
+          scan(p+hdr, p+sz);
+        } else if(type==='mdhd' && !timescale && p+hdr+24<=end){
+          const ver=u8[p+hdr];
+          timescale=ver===1 ? dv.getUint32(p+hdr+20, false) : dv.getUint32(p+hdr+12, false);
+        } else if(type==='tfdt' && tfdt===null && p+hdr+8<=end){
+          const ver=u8[p+hdr];
+          tfdt=ver===1 && p+hdr+12<=end ? Number(dv.getBigUint64(p+hdr+4, false)) : dv.getUint32(p+hdr+4, false);
+        }
+        p+=sz;
+      }
+    };
+    scan(0, u8.length);
+    return (timescale>0 && tfdt!==null && tfdt>0) ? (tfdt/timescale) : 0;
   }
 
   function splitMp4ForMse(u8, includeInit){
@@ -1528,6 +1716,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
     const session={
       aborted:false,
+      dead:false,
+      failed:false,
       epoch:1,
       stream,
       mkvIndex,
@@ -1538,6 +1728,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       nextCueIdx:0,
       pumping:false,
       pendingRestart:false,
+      inflightWin:null,
       abortController:null,
       nextAbortController:null,
       prefetched:null,
@@ -1545,6 +1736,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       onWaiting:null,
       loadedRanges:[],
       initSent:false,
+      forceTranscodeAac:false,
       retries:0,
       pump:null
     };
@@ -1570,8 +1762,18 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       extAudio.pause();
       extAudio.src=session.msUrl;
       applyAudioOutput();
+      ms.addEventListener('sourceclose', ()=>{
+        if(rangeAudioSession===session && !session.aborted){
+          session.dead=true;
+          try{ session.abortController?.abort(); }catch{}
+          try{ session.nextAbortController?.abort(); }catch{}
+        }
+      });
       await new Promise((resolve, reject)=>{
+        const msTimer=setTimeout(()=>reject(new Error('MediaSource timeout')), 5000);
         ms.addEventListener('sourceopen',()=>{
+          clearTimeout(msTimer);
+          if(session.aborted || rangeAudioSession!==session){ reject(new DOMException('Aborted','AbortError')); return; }
           try{
             ms.duration=mkvIndex.duration || (mkvIndex.cues[mkvIndex.cues.length-1].time+15);
             session.sb=ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
@@ -1579,28 +1781,33 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             resolve();
           }catch(e){ reject(e); }
         }, {once:true});
-        setTimeout(()=>reject(new Error('MediaSource timeout')), 5000);
       });
     } else {
       applyAudioOutput();
     }
 
     const { cues, headerBytes, total } = mkvIndex;
-    const isCopyAac=(stream.codec_name==='aac' && Number(stream.channels||2)<=2);
-    const getStartTarget=()=>{
-      const cur=v.currentTime||0;
-      if(cur>=0.5) return cur;
+    const isCopyAacCandidate=(stream.codec_name==='aac' && Number(stream.channels||2)<=2);
+    const targetAudioTrackNum=mkvIndex.audioTrackNumbers?.[stream.streamOrder] || 0;
+    const getSavedResumeTime=()=>{
       try{
         const saved=Number(localStorage.getItem(key));
         if(saved>5 && saved<(mkvIndex.duration||Infinity)-10) return saved;
       }catch{}
-      return cur;
+      return 0;
+    };
+    const getEffectiveTarget=()=>{
+      const cur=v.currentTime||0;
+      if(cur>=0.5 || savedResumeApplied || userSeeked || v.readyState>=1) return { t:cur, resumePending:false };
+      const saved=getSavedResumeTime();
+      if(saved>5) return { t:saved, resumePending:true };
+      return { t:cur, resumePending:false };
     };
     const seekToCue=t=>{
       const win=pickMkvWindow(cues, t, 3.5, 2.5*1024*1024);
       session.nextCueIdx=win.a;
     };
-    seekToCue(getStartTarget());
+    seekToCue(getEffectiveTarget().t);
     if(prefetchedFirstChunk && prefetchedFirstChunk.startIdx===session.nextCueIdx){
       session.prefetched=prefetchedFirstChunk;
     } else if(prefetchedFirstChunk?.ac){
@@ -1616,10 +1823,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     };
 
     const startPrefetch=(startIdx, epoch)=>{
-      if(!session.canMse || startIdx>=cues.length || session.aborted || session.epoch!==epoch) return;
+      if(!session.canMse || startIdx>=cues.length || session.aborted || session.dead || session.epoch!==epoch) return;
       if(session.prefetched && session.prefetched.startIdx===startIdx) return;
       clearPrefetch();
-      const win=pickMkvWindow(cues, 0, 12, 10*1024*1024, startIdx);
+      const win=pickMkvWindow(cues, 0, 8, 6*1024*1024, startIdx);
       const endIdx=Math.max(startIdx+1, win.b);
       const startOff=cues[startIdx].clusterOffset;
       const endOff=endIdx<cues.length ? cues[endIdx].clusterOffset-1 : total-1;
@@ -1631,13 +1838,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     };
 
     const pump=async()=>{
-      if(session.aborted || rangeAudioSession!==session) return;
+      if(session.aborted || session.dead || session.failed || rangeAudioSession!==session) return;
       if(session.pumping){ session.pendingRestart=true; return; }
       session.pumping=true;
       try{
-        while(!session.aborted && rangeAudioSession===session){
+        while(!session.aborted && !session.dead && rangeAudioSession===session){
           session.pendingRestart=false;
-          const curT=v.currentTime||0;
+          const { t:curT, resumePending }=getEffectiveTarget();
           let needImmediate=false;
           let ahead=0;
           if(session.canMse){
@@ -1651,7 +1858,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             }catch{}
             ahead=bufEnd-curT;
             needImmediate=!isTimeInBuffered(extAudio, curT, 0.5);
-            if(!needImmediate && (ahead>=45 || (v.paused && ahead>=20))) break;
+            const aheadCap=resumePending ? 16 : (v.paused ? 20 : 45);
+            if(!needImmediate && ahead>=aheadCap) break;
             if(!needImmediate && session.nextCueIdx>=cues.length) break;
           } else {
             if(extAudioChunkOffset!==null && isTimeInBuffered(extAudio, curT-extAudioChunkOffset) && curT-extAudioChunkOffset<((extAudio.duration||0)-0.5)) break;
@@ -1668,17 +1876,18 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             session.prefetched=null;
             session.nextAbortController=null;
             endIdx=pf.endIdx; startOff=pf.startOff; endOff=pf.endOff;
+            session.inflightWin={ startIdx, endIdx, epoch:epochAtStart };
             if(statusEl && needImmediate) statusEl.textContent='Loading audio…';
             try{
               clusterBuf=await pf.promise;
             }catch(e){
-              if(session.aborted || session.epoch!==epochAtStart) continue;
+              if(session.aborted || session.dead || session.epoch!==epochAtStart) continue;
               if(e?.name==='AbortError') continue;
               try{
                 session.abortController=new AbortController();
                 clusterBuf=(await readSourceRange(startOff, endOff, session.abortController.signal)).buf;
               }catch(e2){
-                if(session.aborted || session.epoch!==epochAtStart || e2?.name==='AbortError') continue;
+                if(session.aborted || session.dead || session.epoch!==epochAtStart || e2?.name==='AbortError') continue;
                 if(session.retries<2){ session.retries++; await new Promise(r=>setTimeout(r, 350)); continue; }
                 throw e2;
               }
@@ -1686,31 +1895,32 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           } else {
             clearPrefetch();
             const behindInCue=Math.max(0, curT-(cues[startIdx]?.time||0));
-            const targetSec=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 6 : 4) : 14) : 12;
-            const maxBytes=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 4*1024*1024 : 3*1024*1024) : 8*1024*1024) : 10*1024*1024;
+            const targetSec=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 6 : 3.5) : 14) : 8;
+            const maxBytes=needImmediate ? (session.canMse ? (behindInCue>1.2 ? 4*1024*1024 : 2.5*1024*1024) : 8*1024*1024) : 6*1024*1024;
             const win=pickMkvWindow(cues, 0, targetSec, maxBytes, startIdx);
             endIdx=Math.max(startIdx+1, win.b);
             startOff=cues[startIdx].clusterOffset;
             endOff=endIdx<cues.length ? cues[endIdx].clusterOffset-1 : total-1;
+            session.inflightWin={ startIdx, endIdx, epoch:epochAtStart };
             if(statusEl && needImmediate) statusEl.textContent='Loading audio…';
             try{
               session.abortController=new AbortController();
               clusterBuf=(await readSourceRange(startOff, endOff, session.abortController.signal)).buf;
             }catch(e){
-              if(session.aborted || session.epoch!==epochAtStart || e?.name==='AbortError') continue;
+              if(session.aborted || session.dead || session.epoch!==epochAtStart || e?.name==='AbortError') continue;
               if(session.retries<2){ session.retries++; await new Promise(r=>setTimeout(r, 350)); continue; }
               throw e;
             }
           }
 
-          if(session.aborted || session.epoch!==epochAtStart) continue;
+          if(session.aborted || session.dead || session.epoch!==epochAtStart) continue;
 
           // Overlap downloading the next chunk while FFmpeg WASM transcodes this chunk.
           if(session.canMse && endIdx<cues.length){
             startPrefetch(endIdx, epochAtStart);
           }
 
-          const inPts0=parseMkvClusterTimestamp(clusterBuf, mkvIndex.tcScale, cues[startIdx].time);
+          const inPts0=parseMkvClusterTimestamp(clusterBuf, mkvIndex.tcScale, cues[startIdx].time, targetAudioTrackNum);
           let sliceMkv=new Uint8Array(headerBytes.length+clusterBuf.length);
           sliceMkv.set(headerBytes, 0);
           sliceMkv.set(clusterBuf, headerBytes.length);
@@ -1719,70 +1929,79 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           let chunkRes=null;
           try{
             chunkRes=await withFFmpegLock(async()=>{
-              if(session.aborted || session.epoch!==epochAtStart) return null;
+              if(session.aborted || session.dead || session.epoch!==epochAtStart) return null;
               const engine=await ensureFFmpeg();
               await engine.writeFile('range-slice.mkv', sliceMkv);
               sliceMkv=null;
               try{
                 const outName=session.canMse?'range-aud.mp4':'range-aud-blob.m4a';
-                const codecArgs=isCopyAac ? ['-c:a','copy'] : ['-c:a','aac','-b:a','128k','-ac','2'];
+                const useCopy=isCopyAacCandidate && !session.forceTranscodeAac;
                 const muxFlags=session.canMse ? 'frag_keyframe+empty_moov+default_base_moof' : '+faststart';
-                const args=['-fflags','+discardcorrupt','-probesize','1048576','-analyzeduration','1000000','-i','range-slice.mkv','-vn','-sn','-dn','-map','0:'+stream.index,...codecArgs,'-f','mp4','-movflags',muxFlags,outName];
-                const rc=await engine.exec(args);
+                const runExec=codecArgs=>engine.exec(['-fflags','+discardcorrupt','-probesize','1048576','-analyzeduration','1000000','-i','range-slice.mkv','-vn','-sn','-dn','-map','0:'+stream.index,...codecArgs,'-f','mp4','-movflags',muxFlags,outName]);
+                let rc=await runExec(useCopy ? ['-c:a','copy'] : ['-c:a','aac','-b:a','128k','-ac','2']);
+                if(rc!==0 && useCopy){
+                  session.forceTranscodeAac=true;
+                  try{ await engine.deleteFile(outName); }catch{}
+                  rc=await runExec(['-c:a','aac','-b:a','128k','-ac','2']);
+                }
                 if(rc!==0) throw new Error('Audio slice transcode failed');
                 const audBytes=await engine.readFile(outName);
                 try{ await engine.deleteFile(outName); }catch{}
 
-                if(rangeSubSession && !rangeSubSession.aborted && !needImmediate && ahead>=12){
+                if(rangeSubSession && !rangeSubSession.aborted && !needImmediate && ahead>=12 && session.epoch===epochAtStart){
                   await extractRangeSliceSubs(engine, 'range-slice.mkv', epochAtStart);
                 }
                 return { audBytes, inPts0 };
               }finally{
                 try{ await engine.deleteFile('range-slice.mkv'); }catch{}
               }
-            });
+            }, needImmediate ? 1 : 0);
           }catch(e){
-            if(session.aborted || session.epoch!==epochAtStart) continue;
+            if(session.aborted || session.dead || session.epoch!==epochAtStart) continue;
             if(session.retries<2){ session.retries++; await new Promise(r=>setTimeout(r, 350)); continue; }
             throw e;
           }
 
-          if(!chunkRes || session.aborted || session.epoch!==epochAtStart) continue;
+          if(!chunkRes || session.aborted || session.dead || session.epoch!==epochAtStart) continue;
 
           if(session.canMse && session.sb){
-            if(session.ms?.readyState!=='open') break;
-            const nowT=v.currentTime||0;
+            if(session.ms?.readyState!=='open'){ session.dead=true; break; }
+            const { t:nowT }=getEffectiveTarget();
+            const isGone=()=>session.aborted || session.dead || session.epoch!==epochAtStart || session.ms?.readyState!=='open';
             if(nowT>120){
               try{
                 for(let i=0;i<extAudio.buffered.length;i++){
                   if(extAudio.buffered.start(i)<nowT-120){
-                    await removeBufferAsync(session.sb, extAudio.buffered.start(i), Math.min(extAudio.buffered.end(i), nowT-75));
+                    await removeBufferAsync(session.sb, extAudio.buffered.start(i), Math.min(extAudio.buffered.end(i), nowT-75), session.ms, isGone);
                     break;
                   }
                 }
               }catch{}
-              if(session.aborted || session.epoch!==epochAtStart || session.ms?.readyState!=='open') continue;
+              if(isGone()) continue;
             }
+            const firstTfdt=readMp4FirstTfdtSec(chunkRes.audBytes);
+            const tsOffset=Math.max(0, chunkRes.inPts0 - firstTfdt);
             const mseBytes=splitMp4ForMse(chunkRes.audBytes, !session.initSent);
             try{
-              await appendBufferAsync(session.sb, mseBytes, chunkRes.inPts0);
+              await appendBufferAsync(session.sb, mseBytes, tsOffset, session.ms, isGone);
               session.initSent=true;
             }catch(err){
+              if(isGone() || err?.name==='AbortError') continue;
               if(err?.name==='QuotaExceededError'){
-                await removeBufferAsync(session.sb, 0, Math.max(0, nowT-15));
-                if(session.aborted || session.epoch!==epochAtStart || session.ms?.readyState!=='open') continue;
-                await appendBufferAsync(session.sb, mseBytes, chunkRes.inPts0);
+                await removeBufferAsync(session.sb, 0, Math.max(0, nowT-15), session.ms, isGone);
+                if(isGone()) continue;
+                await appendBufferAsync(session.sb, mseBytes, tsOffset, session.ms, isGone);
                 session.initSent=true;
               } else if(session.initSent){
                 const fullBytes=splitMp4ForMse(chunkRes.audBytes, true);
-                await appendBufferAsync(session.sb, fullBytes, chunkRes.inPts0);
+                await appendBufferAsync(session.sb, fullBytes, tsOffset, session.ms, isGone);
               } else throw err;
             }
             session.retries=0;
-            const afterT=v.currentTime||0;
-            if(needImmediate && !isTimeInBuffered(extAudio, afterT, 0.5)){
-              const jumpWin=pickMkvWindow(cues, afterT, 4, 3*1024*1024);
-              if(jumpWin.a>endIdx){
+            const { t:afterT, resumePending:afterResumePending }=getEffectiveTarget();
+            if(!isTimeInBuffered(extAudio, afterT, 0.5)){
+              const jumpWin=pickMkvWindow(cues, afterT, 3.5, 2.5*1024*1024);
+              if(!afterResumePending && (jumpWin.a>endIdx || jumpWin.a<startIdx)){
                 clearPrefetch();
                 session.nextCueIdx=jumpWin.a;
                 continue;
@@ -1810,7 +2029,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           }
         }
       }catch(e){
-        if(e?.name!=='AbortError' && !session.aborted){
+        if(e?.name!=='AbortError' && !session.aborted && !session.dead){
+          session.failed=true;
           const msg=e?.message||e?.type||'error';
           if(statusEl) statusEl.textContent='Audio unavailable: '+msg;
           toast('Audio error: '+msg);
@@ -1818,9 +2038,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         }
       }finally{
         session.pumping=false;
-        if(session.pendingRestart && !session.aborted && rangeAudioSession===session){
+        session.inflightWin=null;
+        if(session.pendingRestart && !session.aborted && !session.dead && !session.failed && rangeAudioSession===session){
           session.pendingRestart=false;
-          pump();
+          queueMicrotask(()=>pump());
         }
       }
     };
@@ -1832,15 +2053,28 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   function onMkvRangeSeek(){
     const t=v.currentTime||0;
     if(rangeAudioSession && !rangeAudioSession.aborted){
+      if(rangeAudioSession.dead){
+        const st=rangeAudioSession.stream;
+        const idx=rangeAudioSession.mkvIndex;
+        if(st && idx) startMkvRangeAudio(st, idx).catch(()=>{});
+        return;
+      }
+      if(rangeAudioSession.failed){
+        rangeAudioSession.failed=false;
+        rangeAudioSession.retries=0;
+      }
       if(!isTimeInBuffered(extAudio, t, 0.5)){
-        if(!v.paused || wantPlayWhenAudioReady) setAudioSyncGate('Syncing audio…');
-        rangeAudioSession.epoch++;
-        try{ rangeAudioSession.abortController?.abort(); }catch{}
-        try{ rangeAudioSession.nextAbortController?.abort(); }catch{}
-        rangeAudioSession.prefetched=null;
+        if((!v.paused || wantPlayWhenAudioReady) && !audioSyncDismissed) setAudioSyncGate('Syncing audio…');
         const win=pickMkvWindow(rangeAudioSession.mkvIndex.cues, t, 3.5, 2.5*1024*1024);
-        rangeAudioSession.nextCueIdx=win.a;
-        rangeAudioSession.pump?.();
+        const alreadyFetching=rangeAudioSession.pumping && rangeAudioSession.inflightWin && rangeAudioSession.inflightWin.startIdx===win.a && rangeAudioSession.inflightWin.epoch===rangeAudioSession.epoch;
+        if(!alreadyFetching){
+          rangeAudioSession.epoch++;
+          try{ rangeAudioSession.abortController?.abort(); }catch{}
+          try{ rangeAudioSession.nextAbortController?.abort(); }catch{}
+          rangeAudioSession.prefetched=null;
+          rangeAudioSession.nextCueIdx=win.a;
+          rangeAudioSession.pump?.();
+        }
       } else {
         if(audioSyncHold) releaseAudioSyncGate(true);
         rangeAudioSession.pump?.();
@@ -1896,6 +2130,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       trackEntry:entry,
       coveredRanges:[],
       loading:false,
+      winStart:0,
+      winEnd:0,
       abortController:null,
       checkAndLoad:null
     };
@@ -1913,6 +2149,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
         const endOff=win.b<cues.length ? cues[win.b].clusterOffset-1 : total-1;
         const winStart=cues[win.a].time;
         const winEnd=win.b<cues.length ? cues[win.b].time : mkvIndex.duration;
+        session.winStart=winStart;
+        session.winEnd=winEnd;
 
         if(statusEl) statusEl.textContent=`Loading subtitles (${fmt(winStart)}–${fmt(winEnd)})…`;
         session.abortController=new AbortController();
@@ -1929,7 +2167,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           await engine.writeFile('range-sub-slice.mkv', sliceMkv);
           try{
             const outName='range-sub-only.vtt';
-            const rc=await engine.exec(['-i','range-sub-slice.mkv','-map','0:'+stream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
+            const rc=await engine.exec(['-fflags','+discardcorrupt','-probesize','1048576','-analyzeduration','1000000','-i','range-sub-slice.mkv','-map','0:'+stream.index,'-c:s','webvtt','-copyts','-f','webvtt',outName]);
             if(rc!==0) return '';
             const data=await engine.readFile(outName);
             try{ await engine.deleteFile(outName); }catch{}
@@ -1937,7 +2175,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           }finally{
             try{ await engine.deleteFile('range-sub-slice.mkv'); }catch{}
           }
-        });
+        }, -1);
         if(vtt && !session.aborted){
           ingestVttIntoTrack(entry, vtt);
           session.coveredRanges.push({start:winStart, end:winEnd});
@@ -1953,9 +2191,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     };
 
     session.checkAndLoad=t=>{
-      if(!rangeAudioSession || !isTimeInBuffered(extAudio, t+5)) loadWindow(t);
+      if(session.loading && (t<session.winStart-10 || t>session.winEnd+10)){
+        try{ session.abortController?.abort(); }catch{}
+      }
+      // Only fetch standalone subtitle slices once audio has a healthy buffer ahead.
+      if(!rangeAudioSession || isTimeInBuffered(extAudio, t+12)) loadWindow(t);
     };
-    loadWindow(v.currentTime||0);
+    if(!rangeAudioSession || isTimeInBuffered(extAudio, (v.currentTime||0)+12)) loadWindow(v.currentTime||0);
   }
 
   async function transcodeAudioBytesToM4a(engine, bytes, inputExtName, onStatus){
@@ -2019,8 +2261,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     if(item.isRangeStream){
       const code=extAudio.error?.code;
       const msg=extAudio.error?.message||('Media decode error'+(code?' ('+code+')':''));
+      if(rangeAudioSession) rangeAudioSession.dead=true;
       if($('audioScanStatus')) $('audioScanStatus').textContent='Audio playback error: '+msg;
       toast('Audio playback error: '+msg);
+      if(audioSyncHold) releaseAudioSyncGate(true);
       return;
     }
     if(item.rawUrl && !item.proxyUsed){
@@ -2064,22 +2308,27 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   });
 
   async function extractAndPlayEmbeddedAudio(stream, prefetchedFirstChunk=null){
-    const cached=extractedAudioCache.get(stream.index);
-    if(cached!==undefined){ activateExternalAudio(cached); return; }
-
-    const probe=ffProbeCache.data;
-    if(probe?.isLarge && probe.mkvIndex){
-      await startMkvRangeAudio(stream, probe.mkvIndex, prefetchedFirstChunk);
-      return;
-    }
-    if(probe?.isLarge){
-      toast('Large non-MKV/unindexed remote file cannot be downloaded into memory');
-      if($('audioScanStatus')) $('audioScanStatus').textContent='File is too large ('+Math.round((probe.totalSize||0)/1048576)+' MB) without MKV Cues seek index.';
-      return;
-    }
-
     const statusEl=$('audioScanStatus');
     try{
+      const cached=extractedAudioCache.get(stream.index);
+      if(cached!==undefined){
+        activateExternalAudio(cached);
+        if(audioSyncHold) releaseAudioSyncGate(true);
+        return;
+      }
+
+      const probe=ffProbeCache.data;
+      if(probe?.isLarge && probe.mkvIndex){
+        await startMkvRangeAudio(stream, probe.mkvIndex, prefetchedFirstChunk);
+        return;
+      }
+      if(probe?.isLarge){
+        toast('Large non-MKV/unindexed remote file cannot be downloaded into memory');
+        if(statusEl) statusEl.textContent='File is too large ('+Math.round((probe.totalSize||0)/1048576)+' MB) without MKV Cues seek index.';
+        if(audioSyncHold) releaseAudioSyncGate(true);
+        return;
+      }
+
       const result=await withFFmpegLock(async()=>{
         const engine=await ensureFFmpeg(msg=>{ if(statusEl) statusEl.textContent=msg; });
         const ffPath=await prepareFFmpegSource(engine, msg=>{ if(statusEl) statusEl.textContent=msg; });
@@ -2113,7 +2362,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           if(statusEl) statusEl.textContent='Transcoding audio track '+(stream.streamOrder+1)+' to AAC…';
           const outName='emb-aud-'+stream.index+'.m4a';
           try{
-            const rc=await engine.exec(['-probesize','131072','-analyzeduration','200000','-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','aac','-b:a','128k','-ac','2','-f','mp4','-movflags','+faststart',outName]);
+            const rc=await engine.exec(['-fflags','+discardcorrupt','-probesize','1048576','-analyzeduration','1000000','-i',ffPath,'-vn','-sn','-dn','-map','0:'+stream.index,'-c:a','aac','-b:a','128k','-ac','2','-f','mp4','-movflags','+faststart',outName]);
             if(rc===0){
               const data=await engine.readFile(outName);
               blobUrl=URL.createObjectURL(new Blob([data.buffer],{type:'audio/mp4'}));
@@ -2130,7 +2379,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
           }finally{ try{ await engine.deleteFile(outName); }catch{} }
         }
         return blobUrl;
-      });
+      }, 1);
       audioObjectUrls.push(result);
       const label=streamLabel(stream,'Audio');
       const badge=streamChannelBadge(stream);
@@ -2206,13 +2455,14 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       const tag=a.badge||(a.embeddedIndex===undefined?'External':'');
       b.innerHTML=escapeHtml(a.label)+(tag?' <small>'+escapeHtml(tag)+'</small>':'');
       b.onclick=()=>{
+        audioSyncDismissed=false;
         if(a.isRangeStream){
-          if(activeAudio.kind==='ext' && activeAudio.index===i && rangeAudioSession && !rangeAudioSession.aborted){
+          if(activeAudio.kind==='ext' && activeAudio.index===i && rangeAudioSession && !rangeAudioSession.aborted && !rangeAudioSession.dead && !rangeAudioSession.failed){
             closePanels();
             return;
           }
           const st=embeddedAudioStreams.find(s=>s.index===a.embeddedIndex);
-          if(st && ffProbeCache.data?.mkvIndex) startMkvRangeAudio(st, ffProbeCache.data.mkvIndex);
+          if(st && ffProbeCache.data?.mkvIndex) startMkvRangeAudio(st, ffProbeCache.data.mkvIndex).catch(()=>releaseAudioSyncGate(true));
         } else activateExternalAudio(i);
       };
       box.appendChild(b); count++;
@@ -2224,7 +2474,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       b.className='menu-choice';
       const badge=streamChannelBadge(s);
       b.innerHTML=escapeHtml(streamLabel(s,'Audio'))+(badge?' <small>'+escapeHtml(badge)+'</small>':'');
-      b.onclick=()=>extractAndPlayEmbeddedAudio(s);
+      b.onclick=()=>{ audioSyncDismissed=false; extractAndPlayEmbeddedAudio(s); };
       box.appendChild(b); count++;
     });
     if(!count) box.innerHTML='<div class="panel-note">No audio tracks found.</div>';
@@ -2439,8 +2689,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     if(!u){ toast('Enter a valid subtitle URL'); return; }
     try{
       let r=null;
-      try{ r=await fetch(u); }catch{}
-      if(!r || !r.ok) r=await fetch(proxyUrl(u));
+      try{ r=await fetchWithTimeout(u, {}, 12000, true); }catch{}
+      if(!r || !r.ok) r=await fetchWithTimeout(proxyUrl(u), {}, 15000, true);
       if(!r.ok) throw new Error('HTTP '+r.status);
       const buf=await r.arrayBuffer();
       const text=decodeSubtitleBytes(buf);
@@ -2538,7 +2788,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
             remoteProbeInfo={key:cKey, totalSize, acceptRanges:canRange, needsProxy:remoteProbeInfo.needsProxy, ext, headBuf:head.buf};
             const isMkv=head.buf.length>=4 && head.buf[0]===0x1a && head.buf[1]===0x45 && head.buf[2]===0xdf && head.buf[3]===0xa3;
             if(detectUnsupportedAudioInMkvHead(head.buf)){
-              setAudioSyncGate('Loading audio…');
+              setAudioSyncGate('Loading audio…', { isInitial:true });
             }
             if(canRange && isMkv && totalSize>FULL_DOWNLOAD_LIMIT){
               const idx=await parseMkvRangeIndex(setStatus, head).catch(()=>null);
@@ -2546,7 +2796,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
               prefetchedMkvIndex=idx;
               if(idx?.cues?.length){
                 let startT=v.currentTime||0;
-                if(startT<0.5){
+                if(startT<0.5 && !userSeeked){
                   try{
                     const saved=Number(localStorage.getItem(key));
                     if(saved>5 && saved<(idx.duration||Infinity)-10) startT=saved;
@@ -2572,7 +2822,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       const probe=await withFFmpegLock(async()=>{
         if(epoch!==mediaEpoch) return null;
         return await probeMediaTracksUnlocked(engine, setStatus, prefetchedHead, prefetchedMkvIndex);
-      });
+      }, 1);
       if(!probe || epoch!==mediaEpoch) return;
 
       embeddedAudioStreams=probe.audioStreams||[];
@@ -2585,8 +2835,8 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
       const defAudio=embeddedAudioStreams[0];
       if(defAudio && activeAudio.kind==='default' && UNSUPPORTED_VIDEO_AUDIO_CODECS.has(defAudio.codec_name)){
-        setAudioSyncGate('Syncing audio…');
-        extractAndPlayEmbeddedAudio(defAudio, prefetchedFirstChunk);
+        if(!audioSyncDismissed) setAudioSyncGate('Syncing audio…', { isInitial:true });
+        await extractAndPlayEmbeddedAudio(defAudio, prefetchedFirstChunk);
       } else {
         if(audioSyncHold) releaseAudioSyncGate(true);
         if(prefetchedFirstChunk?.ac) try{ prefetchedFirstChunk.ac.abort(); }catch{}
@@ -2758,9 +3008,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
   function resetMediaTracks(){
     mediaEpoch++;
     pendingAudioUnlock=false;
+    clearTimeout(metaFallbackTimer); metaFallbackTimer=null;
     clearTimeout(audioSyncTimer); audioSyncTimer=null;
     clearTimeout(audioSkipTimer); audioSkipTimer=null;
-    audioSyncHold=false; wantPlayWhenAudioReady=false; savedResumeApplied=false;
+    audioSyncHold=false; audioSyncDismissed=false; wantPlayWhenAudioReady=false; savedResumeApplied=false; userSeeked=false;
     P.classList.remove('audio-syncing');
     if($('audioSkipBtn')) $('audioSkipBtn').classList.add('hidden');
     stopRangeAudioSession();
@@ -2805,7 +3056,10 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 
   function tryProxy(){
     if(localPlayback || proxyTried || !rawMediaSource)return false;
-    proxyTried=true; setLoading(true); toast('Trying streaming proxy…');
+    proxyTried=true; clearCodecWarn(); setLoading(true); toast('Trying streaming proxy…');
+    const cKey=currentMediaKey();
+    if(remoteProbeInfo.key!==cKey) remoteProbeInfo={key:cKey,totalSize:0,acceptRanges:false,needsProxy:true,ext:'',headBuf:null};
+    else remoteProbeInfo.needsProxy=true;
     destroyHls();
     if(/\.m3u8(?:$|[?#])/i.test(rawMediaSource)){ hlsProxy=true; if(!makeHls(rawMediaSource)) fail('HLS is not supported','This browser cannot play HLS streams.'); }
     else { source=rawMediaSource; v.src=proxyUrl(rawMediaSource); v.load(); }
@@ -2821,7 +3075,13 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     mediaTotalBytes=0; mediaMetaSettled=false; mediaProbeKind='';
     $('title').textContent=rawMediaName; document.title=rawMediaName+' – Aiku Player';
     loadSource(u);
-    fetchRemoteMeta(u);
+    if(/\.m3u8(?:$|[?#])/i.test(u)){
+      fetchRemoteMeta(u);
+    } else {
+      metaFallbackTimer=setTimeout(()=>{
+        if(rawMediaSource===u && !mediaTotalBytes && !mediaMetaSettled) fetchRemoteMeta(u);
+      }, 3000);
+    }
     const qp=new URLSearchParams(location.search); const sub=qp.get('sub');
     if(sub) setTimeout(()=>{ if(rawMediaSource===u) addVttUrl(sub, qp.get('subLabel')||qp.get('subLang')||''); }, 500);
     setIcons();
@@ -2869,7 +3129,7 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
       }
     } else v.pause();
   }
-  function seekBy(s){ if(Number.isFinite(v.duration)){ v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+s)); onMkvRangeSeek(); syncExternalAudio(true); } }
+  function seekBy(s){ if(Number.isFinite(v.duration)){ userSeeked=true; v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+s)); onMkvRangeSeek(); syncExternalAudio(true); } }
   function wake(){
     P.classList.remove('idle'); clearTimeout(idleTimer);
     const activeTag=document.activeElement?.tagName;
@@ -3067,16 +3327,28 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     a.remove();
   }));
 
-  $('audioSkipBtn').onclick=e=>{ e.stopPropagation(); releaseAudioSyncGate(true); toast('Playing muted while audio loads'); };
+  $('audioSkipBtn').onclick=e=>{ e.stopPropagation(); audioSyncDismissed=true; releaseAudioSyncGate(true); toast('Playing muted while audio loads'); };
   ['loadstart','waiting','stalled'].forEach(e=>v.addEventListener(e,()=>{if($('fail').dataset.codecWarn==='1' && v.videoWidth===0 && !audioSyncHold){setLoading(false);return;}setLoading(true);if(e==='waiting'){syncExternalAudio(false);checkUndecodableVideo();}}));
   ['loadeddata','canplay','playing'].forEach(e=>v.addEventListener(e,()=>{if(!audioSyncHold)setLoading(false);if(e==='playing')syncExternalAudio(false);}));
   v.addEventListener('play',()=>{
     if(audioSyncHold){ wantPlayWhenAudioReady=true; v.pause(); P.classList.add('audio-syncing'); setLoading(true); return; }
+    if(rangeAudioSession && !rangeAudioSession.aborted){
+      if(rangeAudioSession.dead){
+        const st=rangeAudioSession.stream, idx=rangeAudioSession.mkvIndex;
+        if(st && idx) startMkvRangeAudio(st, idx).catch(()=>releaseAudioSyncGate(true));
+      } else if(!rangeAudioSession.failed && !audioSyncDismissed && !isTimeInBuffered(extAudio, v.currentTime||0, 0.5)){
+        wantPlayWhenAudioReady=true;
+        setAudioSyncGate('Syncing audio…');
+        rangeAudioSession.pump?.();
+        return;
+      }
+    }
     P.classList.add('playing');setIcons();wake();syncExternalAudio(true);if(rangeAudioSession)rangeAudioSession.pump?.();checkUndecodableVideo();
   });
   v.addEventListener('pause',()=>{P.classList.remove('playing','idle');setIcons();syncExternalAudio(false);});
   ['seeked','ratechange'].forEach(e=>v.addEventListener(e,()=>{if(e==='seeked')onMkvRangeSeek();syncExternalAudio(e==='seeked');}));
   v.addEventListener('timeupdate',()=>{
+    if(!audioSyncHold && v.readyState>=3) setLoading(false);
     syncExternalAudio(false);
     renderActiveSubtitleCue();
     if(rangeAudioSession && !rangeAudioSession.aborted) rangeAudioSession.pump?.();
@@ -3097,25 +3369,49 @@ video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
     }
   });
   v.addEventListener('ended',()=>{try{localStorage.removeItem(key);}catch{}P.classList.remove('playing');setIcons();syncExternalAudio(false);});
-  v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;savedResumeApplied=true;toast('Resumed at '+fmt(t));}}catch{} updateAudioStage(); checkUndecodableVideo(); refreshSubtitleTracks();refreshAudioTracks();paint();});
+  v.addEventListener('loadedmetadata',()=>{try{const t=Number(localStorage.getItem(key));if(t>5&&!userSeeked&&Number.isFinite(v.duration)&&t<v.duration-10){v.currentTime=t;savedResumeApplied=true;toast('Resumed at '+fmt(t));}}catch{} if(v.paused && !audioSyncHold) setLoading(false); updateAudioStage(); checkUndecodableVideo(); refreshSubtitleTracks();refreshAudioTracks();paint();});
   v.addEventListener('resize',()=>{updateAudioStage();checkUndecodableVideo();});
   v.addEventListener('loadeddata',()=>{updateAudioStage();checkUndecodableVideo();});
   v.addEventListener('canplay',()=>{if(!audioSyncHold)setLoading(false);if($('fail').dataset.codecWarn!=='1')$('fail').classList.add('hidden');updateAudioStage();checkUndecodableVideo();});
   setInterval(()=>{if(source&&!v.paused&&v.currentTime>5){try{localStorage.setItem(key,String(Math.floor(v.currentTime)));}catch{}}},3000);
 
-  function paint(){const d=v.duration||0,t=v.currentTime||0,p=d?Math.max(0,Math.min(100,t/d*100)):0;$('fill').style.width=p+'%';$('knob').style.left=p+'%';$('time').textContent=fmt(t)+' / '+fmt(d);let e=0;try{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t)e=Math.max(e,v.buffered.end(i));}catch{}$('buf').style.width=d?Math.min(100,e/d*100)+'%':'0%';}
+  function paint(){
+    const d=v.duration||0,t=v.currentTime||0;
+    if(!dragging){
+      const p=d?Math.max(0,Math.min(100,t/d*100)):0;
+      $('fill').style.width=p+'%';
+      $('knob').style.left=p+'%';
+      $('time').textContent=fmt(t)+' / '+fmt(d);
+    }
+    let e=0;
+    try{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t)e=Math.max(e,v.buffered.end(i));}catch{}
+    $('buf').style.width=d?Math.min(100,e/d*100)+'%':'0%';
+  }
   ['timeupdate','progress','durationchange','loadedmetadata'].forEach(e=>v.addEventListener(e,paint));
   const bar=$('bar');
   const pos=e=>{const r=bar.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));};
-  function scrub(e, commit=false){
-    if(Number.isFinite(v.duration)){
-      v.currentTime=pos(e)*v.duration;
-      if(commit) syncExternalAudio(true);
-    }
+  function previewScrub(p){
+    const d=v.duration||0;
+    scrubPct=p;
+    $('tip').style.left=p*100+'%';
+    $('tip').textContent=fmt(p*d);
+    $('fill').style.width=p*100+'%';
+    $('knob').style.left=p*100+'%';
+    if(d) $('time').textContent=fmt(p*d)+' / '+fmt(d);
   }
-  bar.addEventListener('pointerdown',e=>{dragging=true;bar.classList.add('drag');bar.setPointerCapture?.(e.pointerId);scrub(e,false);wake();});
-  bar.addEventListener('pointermove',e=>{const p=pos(e);$('tip').style.left=p*100+'%';$('tip').textContent=fmt(p*(v.duration||0));if(dragging){scrub(e,false);wake();}});
-  ['pointerup','pointercancel'].forEach(e=>bar.addEventListener(e,ev=>{if(dragging){dragging=false;bar.classList.remove('drag');scrub(ev,true);}}));
+  function commitScrub(p){
+    if(Number.isFinite(v.duration) && v.duration>0){
+      userSeeked=true;
+      v.currentTime=p*v.duration;
+      onMkvRangeSeek();
+      syncExternalAudio(true);
+    }
+    paint();
+  }
+  bar.addEventListener('pointerdown',e=>{dragging=true;bar.classList.add('drag');bar.setPointerCapture?.(e.pointerId);previewScrub(pos(e));wake();});
+  bar.addEventListener('pointermove',e=>{const p=pos(e);if(dragging){previewScrub(p);wake();}else{$('tip').style.left=p*100+'%';$('tip').textContent=fmt(p*(v.duration||0));}});
+  bar.addEventListener('pointerup',ev=>{if(dragging){dragging=false;bar.classList.remove('drag');const p=Number.isFinite(ev.clientX)?pos(ev):scrubPct;commitScrub(p);}});
+  bar.addEventListener('pointercancel',()=>{if(dragging){dragging=false;bar.classList.remove('drag');paint();}});
 
   P.addEventListener('pointerdown',e=>{
     unlockExtAudio();

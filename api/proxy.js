@@ -26,7 +26,7 @@ function corsHeaders() {
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'GET, HEAD, OPTIONS',
     'access-control-allow-headers': 'Range, Accept, Content-Type, Origin, Referer',
-    'access-control-expose-headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, ETag, Last-Modified',
+    'access-control-expose-headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, ETag, Last-Modified',
     'cross-origin-resource-policy': 'cross-origin',
     'cache-control': 'no-store, no-transform'
   };
@@ -43,7 +43,7 @@ async function fetchSafe(start, request) {
     headers.set('user-agent', 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36 AikuPlayer/6.0');
     headers.set('referer', target.origin + '/');
     headers.set('origin', target.origin);
-    const response = await fetch(target.toString(), { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, redirect: 'manual' });
+    const response = await fetch(target.toString(), { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, redirect: 'manual', signal: request.signal });
     if (!REDIRECTS.has(response.status)) return { response, finalUrl: target.toString() };
     const location = response.headers.get('location');
     try { await response.body?.cancel(); } catch {}
@@ -68,7 +68,10 @@ export default async function handler(request) {
 
   let result;
   try { result = await fetchSafe(target, request); }
-  catch (e) { return new Response('Upstream request failed: ' + (e?.message || 'network error'), { status: 502, headers: cors }); }
+  catch (e) {
+    if (request.signal?.aborted || e?.name === 'AbortError') return new Response(null, { status: 499, headers: cors });
+    return new Response('Upstream request failed: ' + (e?.message || 'network error'), { status: 502, headers: cors });
+  }
 
   const upstream = result.response;
   const out = new Headers(cors);
